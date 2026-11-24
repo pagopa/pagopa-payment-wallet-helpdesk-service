@@ -40,7 +40,7 @@ func TestAPIKeyFilterProtectsWalletOperations(t *testing.T) {
 		path   string
 		want   int
 	}{
-		{http.MethodGet, "/helpdesk/wallets/user", http.StatusOK},
+		{http.MethodGet, "/helpdesk/users/user/wallets", http.StatusOK},
 		{http.MethodGet, "/helpdesk/wallets/contractId/deactivations/dlq?pageSize=1", http.StatusNotFound},
 		{http.MethodPatch, "/helpdesk/wallets/00000000-0000-4000-8000-000000000001/deactivationRetryCount", http.StatusNoContent},
 	} {
@@ -99,7 +99,7 @@ func TestAPIKeyFilterRunsBeforeSchemaValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{
-		"/helpdesk/wallets/user?status=INVALID",
+		"/helpdesk/users/user/wallets?status=INVALID",
 		"/helpdesk/wallets/contractId/deactivations/dlq?pageSize=0",
 		"/helpdesk/wallets/not-a-uuid/deactivationRetryCount",
 	} {
@@ -156,7 +156,7 @@ func TestAPIKeyFilterMatchesConfiguredPrefixes(t *testing.T) {
 		path string
 		want int
 	}{
-		{"/helpdesk/wallets/user", http.StatusUnauthorized},
+		{"/helpdesk/users/user/wallets", http.StatusUnauthorized},
 		{"/internal/subpath", http.StatusUnauthorized},
 		{"/public", http.StatusNoContent},
 		{"/helpdesk-other", http.StatusNoContent},
@@ -252,7 +252,7 @@ func TestAPIKeysAreNotLoggedOnHandlerPanic(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, key := range []string{"test-primary", "test-secondary"} {
-		request := httptest.NewRequest(http.MethodGet, "/helpdesk/wallets/user", nil)
+		request := httptest.NewRequest(http.MethodGet, "/helpdesk/users/user/wallets", nil)
 		request.Header.Set("x-api-key", key)
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)
@@ -272,7 +272,7 @@ type panickingAPIKeyTestServer struct {
 	Server
 }
 
-func (*panickingAPIKeyTestServer) GetWallets(context.Context, api.GetWalletsRequestObject) (api.GetWalletsResponseObject, error) {
+func (*panickingAPIKeyTestServer) GetWalletsByUserId(context.Context, api.GetWalletsByUserIdRequestObject) (api.GetWalletsByUserIdResponseObject, error) {
 	panic("test handler panic")
 }
 
@@ -281,9 +281,9 @@ type authenticatedTestServer struct {
 	calls int
 }
 
-func (s *authenticatedTestServer) GetWallets(context.Context, api.GetWalletsRequestObject) (api.GetWalletsResponseObject, error) {
+func (s *authenticatedTestServer) GetWalletsByUserId(context.Context, api.GetWalletsByUserIdRequestObject) (api.GetWalletsByUserIdResponseObject, error) {
 	s.calls++
-	return api.GetWallets200JSONResponse{Wallets: []api.WalletDetail{}}, nil
+	return api.GetWalletsByUserId200JSONResponse{Wallets: []api.WalletDetail{}}, nil
 }
 
 //lint:ignore ST1003 Method name must match the generated OpenAPI interface.

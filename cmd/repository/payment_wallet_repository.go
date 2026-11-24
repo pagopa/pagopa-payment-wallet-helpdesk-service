@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 
@@ -33,6 +34,18 @@ func (p *PaymentWalletRepository) ResetDeactivationRetryCount(ctx context.Contex
 		return false, fmt.Errorf("error resetting wallet deactivation retry count: %w", err)
 	}
 	return result.MatchedCount > 0, nil
+}
+
+func (p *PaymentWalletRepository) GetWalletByID(ctx context.Context, walletID string) (*WalletModel, error) {
+	var wallet WalletModel
+	err := p.collection.FindOne(ctx, bson.M{"_id": walletID}).Decode(&wallet)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("error retrieving wallet by id: %w", err)
+	}
+	return &wallet, nil
 }
 
 func (p *PaymentWalletRepository) GetWallets(userID string, walletStatus *string, walletType *string, ctx context.Context) ([]WalletModel, error) {

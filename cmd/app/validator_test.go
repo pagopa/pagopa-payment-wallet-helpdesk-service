@@ -105,7 +105,7 @@ func TestRequestValidatorLeavesAuthenticationToMiddleware(t *testing.T) {
 	}
 	router := gin.New()
 	router.Use(validator)
-	router.GET("/helpdesk/wallets/:userId", func(c *gin.Context) {
+	router.GET("/helpdesk/users/:userId/wallets", func(c *gin.Context) {
 		c.Status(http.StatusNoContent)
 	})
 
@@ -121,7 +121,7 @@ func TestRequestValidatorLeavesAuthenticationToMiddleware(t *testing.T) {
 		{"invalid type", "?type=INVALID", "", http.StatusBadRequest},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			request := httptest.NewRequest(http.MethodGet, "http://localhost:8080/helpdesk/wallets/12345"+tc.query, nil)
+			request := httptest.NewRequest(http.MethodGet, "http://localhost:8080/helpdesk/users/12345/wallets"+tc.query, nil)
 			if tc.apiKey != "" {
 				request.Header.Set("x-api-key", tc.apiKey)
 			}

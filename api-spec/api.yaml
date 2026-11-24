@@ -30,12 +30,12 @@ servers:
     x-internal: true
     variables:
       hostname:
-          description: The hostname of the API server
-          default: itnprod.pay-wallet.internal.platform.pagopa.it
-          enum:
-            - itndev.pay-wallet.internal.dev.platform.pagopa.it
-            - itnuat.pay-wallet.internal.uat.platform.pagopa.it
-            - itnprod.pay-wallet.internal.platform.pagopa.it
+        description: The hostname of the API server
+        default: itnprod.pay-wallet.internal.platform.pagopa.it
+        enum:
+          - itndev.pay-wallet.internal.dev.platform.pagopa.it
+          - itnuat.pay-wallet.internal.uat.platform.pagopa.it
+          - itnprod.pay-wallet.internal.platform.pagopa.it
 paths:
   /info:
     get:
@@ -137,11 +137,8 @@ paths:
         - in: path
           name: walletId
           required: true
-          description: Wallet ID as a canonical lowercase UUID
           schema:
-            type: string
-            format: uuid
-            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            $ref: '#/components/schemas/WalletId'
       responses:
         '204':
           description: Counter reset, or already zero
@@ -169,33 +166,94 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProblemJson'
-
-  /helpdesk/wallets/{userId}:
+  /helpdesk/wallets/{walletId}:
     get:
-      operationId: getWallets
+      operationId: getWalletById
+      tags:
+        - helpdesk
+      description: Retrieve wallet by it's id
+      summary: Retrieve wallet by id
+      parameters:
+        - in: path
+          name: walletId
+          required: true
+          description: Wallet id
+          schema:
+            $ref: '#/components/schemas/WalletId'
+      responses:
+        '200':
+          description: Wallet details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletDetail'
+        '400':
+          description: Formally invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemJson'
+              example:
+                title: Bad request
+                status: 400
+                detail: Invalid input request
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemJson'
+              example:
+                title: Unauthorized
+                status: 401
+                detail: Unauthorized request
+        '404':
+          description: No wallet found for input search criteria
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemJson'
+              example:
+                title: Not found
+                status: 404
+                detail: No wallet found for input search criteria
+        '500':
+          description: Internal Server Error handling command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemJson'
+              example:
+                title: Internal Server Error
+                status: 500
+                detail: There was an error processing the request
+
+  /helpdesk/users/{userId}/wallets:
+    get:
+      operationId: getWalletsByUserId
       tags:
         - helpdesk
       description: Retrieve wallets associated to an user id
       summary: Retrieve wallets associated to an user id
       parameters:
-      - in: path
-        name: userId
-        required: true
-        description: User ID
-        schema:
-         $ref: '#/components/schemas/UserId'
-      - in: query
-        name: status
-        required: false
-        description: Filter searched wallet by status
-        schema:
-         $ref: '#/components/schemas/WalletStatus'
-      - in: query
-        name: type
-        required: false
-        description: Filter searched wallet by type
-        schema:
-          $ref: '#/components/schemas/WalletType'
+        - in: path
+          name: userId
+          required: true
+          description: User ID
+          schema:
+            $ref: '#/components/schemas/UserId'
+        - in: query
+          name: status
+          required: false
+          description: Filter searched wallet by status
+          schema:
+            $ref: '#/components/schemas/WalletStatus'
+        - in: query
+          name: type
+          required: false
+          description: Filter searched wallet by type
+          schema:
+            $ref: '#/components/schemas/WalletType'
       responses:
         '200':
           description: Wallet details
@@ -272,6 +330,14 @@ components:
         contractId:
           type: string
           description: Latest contract ID whose deactivation failed; omitted when event details are unavailable
+        createdAt:
+          type: string
+          format: date-time
+          description: DLQ event creation timestamp
+        contractIdDeactivatedAt:
+          type: string
+          format: date-time
+          description: timestamp of successful contractId deactivation, if any
         deactivationErrors:
           type: array
           description: Errors for the latest contract; omitted when event details are unavailable
@@ -293,6 +359,10 @@ components:
         npgErrorCode:
           type: string
           description: Application error code received from NPG, when available
+        timestamp:
+          type: string
+          format: date-time
+          description: timestamp of when the error was generated
       required:
         - errorType
     ServiceInfo:
@@ -319,9 +389,8 @@ components:
     WalletDetail:
       type: object
       properties:
-        id: 
-          type: string
-          description: wallet unique identifier
+        id:
+          $ref: '#/components/schemas/WalletId'
         status:
           type: string
           description: wallet status
@@ -329,7 +398,7 @@ components:
           $ref: '#/components/schemas/WalletType'
         applications:
           type: array
-          minLength: 1
+          minItems: 1
           description: list of all applications for the wallet
           items:
             $ref: '#/components/schemas/WalletApplicationInfo'
@@ -342,6 +411,12 @@ components:
         - type
         - applications
         - onboardingChannel
+    WalletId:
+      description: Wallet ID as a canonical lowercase UUID
+      type: string
+      format: uuid
+      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+
     WalletApplicationInfo:
       type: object
       properties:

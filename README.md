@@ -217,7 +217,8 @@ Wallet requests inherit collection-level `x-api-key` authentication; the service
 info request explicitly uses no authentication. Do not export populated secrets.
 
 For wallet queries, replace the router placeholder with a real user ID, for
-example `/helpdesk/wallets/12345`, not `/helpdesk/wallets/:userId`.
+example `/helpdesk/users/12345/wallets`, not `/helpdesk/users/:userId/wallets`.
+A single wallet can be retrieved with `GET /helpdesk/wallets/<walletId>`.
 
 Run repository and HTTP integration tests against a disposable local MongoDB:
 

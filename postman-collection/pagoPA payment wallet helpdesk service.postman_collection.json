@@ -72,12 +72,12 @@
 			"response": []
 		},
 		{
-			"name": "Get wallets",
+			"name": "Get wallet by id",
 			"request": {
 				"method": "GET",
 				"header": [],
 				"url": {
-					"raw": "http://localhost:8080/helpdesk/wallets/{{x-user-id}}?type=CARDS&status=VALIDATED",
+					"raw": "http://localhost:8080/helpdesk/wallets/{{wallet-id}}",
 					"protocol": "http",
 					"host": [
 						"localhost"
@@ -86,7 +86,30 @@
 					"path": [
 						"helpdesk",
 						"wallets",
-						"{{x-user-id}}"
+						"{{wallet-id}}"
+					]
+				},
+				"description": "Retrieve a wallet by its id"
+			},
+			"response": []
+		},
+		{
+			"name": "Get wallets",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "http://localhost:8080/helpdesk/users/{{x-user-id}}/wallets?type=CARDS&status=VALIDATED",
+					"protocol": "http",
+					"host": [
+						"localhost"
+					],
+					"port": "8080",
+					"path": [
+						"helpdesk",
+						"users",
+						"{{x-user-id}}",
+						"wallets"
 					],
 					"query": [
 						{

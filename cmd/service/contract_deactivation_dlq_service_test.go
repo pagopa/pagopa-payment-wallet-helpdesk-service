@@ -27,7 +27,7 @@ func TestDlqServiceMapsLatestContractAndOrdersAttempts(t *testing.T) {
 	httpCode := int32(500)
 	npgCode := "PG_0017"
 	page := repo.ContractDeactivationDlqPage{
-		Entries: []repo.ContractDeactivationDlqEntry{{ID: "wallet-2"}, {ID: "wallet-1"}},
+		Entries: []repo.ContractDeactivationDlqEntry{{ID: "wallet-2", Timestamp: "2026-08-11T13:30:00Z"}, {ID: "wallet-1", Timestamp: "2026-08-11T13:25:00Z"}},
 		Events: []repo.ContractDeactivationErrorEvent{
 			{ID: "00000000-0000-4000-8000-000000000001", WalletID: "wallet-1", ContractID: "old-contract", Timestamp: at,
 				ErrorType: "COMMUNICATION_ERROR", AttemptNumber: 1},
@@ -51,7 +51,7 @@ func TestDlqServiceMapsLatestContractAndOrdersAttempts(t *testing.T) {
 	if err := response.VisitGetWalletContractIdDeactivationDlqResponse(recorder); err != nil {
 		t.Fatal(err)
 	}
-	want := `{"continuationCursor":"next-page","results":[{"contractId":"other-contract","deactivationErrors":[{"errorType":"COMMUNICATION_ERROR"}],"id":"wallet-2"},{"contractId":"current-contract","deactivationErrors":[{"errorType":"COMMUNICATION_ERROR"},{"errorType":"KO_RESPONSE_RECEIVED","httpErrorCode":500,"npgErrorCode":"PG_0017"}],"id":"wallet-1"}]}`
+	want := `{"continuationCursor":"next-page","results":[{"contractId":"other-contract","createdAt":"2026-08-11T13:30:00Z","deactivationErrors":[{"errorType":"COMMUNICATION_ERROR","timestamp":"2026-08-11T13:24:47Z"}],"id":"wallet-2"},{"contractId":"current-contract","createdAt":"2026-08-11T13:25:00Z","deactivationErrors":[{"errorType":"COMMUNICATION_ERROR","timestamp":"2026-08-11T13:24:48Z"},{"errorType":"KO_RESPONSE_RECEIVED","httpErrorCode":500,"npgErrorCode":"PG_0017","timestamp":"2026-08-11T13:24:49Z"}],"id":"wallet-1"}]}`
 	if recorder.Code != 200 || strings.TrimSpace(recorder.Body.String()) != want {
 		t.Fatalf("unexpected response %d: %s", recorder.Code, recorder.Body.String())
 	}
