@@ -15,7 +15,7 @@
 			},
 			{
 				"key": "value",
-				"value": "{{api-key}}",
+				"value": "primary-api-key",
 				"type": "string"
 			},
 			{
@@ -68,6 +68,30 @@
 					]
 				},
 				"description": "Set deactivationRetryCount to zero on an existing wallet. Use a canonical lowercase UUID for wallet-id. No body is required. Success returns 204, including when the counter is already zero."
+			},
+			"response": []
+		},
+		{
+			"name": "Check wallet contract id deactivation",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "http://localhost:8080/helpdesk/wallets/{{wallet-id}}/contractId/deactivation",
+					"protocol": "http",
+					"host": [
+						"localhost"
+					],
+					"port": "8080",
+					"path": [
+						"helpdesk",
+						"wallets",
+						"{{wallet-id}}",
+						"contractId",
+						"deactivation"
+					]
+				},
+				"description": "Verify that the contract id of the wallet has been deactivated. Returns 404 when no deactivation event exists."
 			},
 			"response": []
 		},

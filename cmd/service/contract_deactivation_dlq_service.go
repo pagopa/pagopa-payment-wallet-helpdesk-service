@@ -17,6 +17,7 @@ import (
 
 type dlqRepository interface {
 	Search(context.Context, int, string) (repo.ContractDeactivationDlqPage, error)
+	GetContractDeactivation(context.Context, string) (*repo.ContractDeactivation, error)
 }
 
 type ContractDeactivationDlqService struct {
@@ -58,6 +59,18 @@ func (s *ContractDeactivationDlqService) Search(ctx context.Context, request api
 	return api.GetWalletContractIdDeactivationDlq200JSONResponse{
 		Results: results, ContinuationCursor: page.NextToken,
 	}, nil
+}
+
+func (s *ContractDeactivationDlqService) GetDeactivation(ctx context.Context, request api.GetWalletContractIdDeactivationRequestObject) (api.GetWalletContractIdDeactivationResponseObject, error) {
+	deactivation, err := s.repository.GetContractDeactivation(ctx, request.WalletId.String())
+	if err != nil {
+		log.Printf("Error checking contract ID deactivation of wallet %s: %v", request.WalletId, err)
+		return api.GetWalletContractIdDeactivation500JSONResponse(dlqProblem(500, "Unable to retrieve contract ID deactivation")), nil
+	}
+	if deactivation == nil {
+		return api.GetWalletContractIdDeactivation404JSONResponse(dlqProblem(404, "No contract ID deactivation found for the wallet")), nil
+	}
+	return api.GetWalletContractIdDeactivation200JSONResponse{DeactivatedAt: deactivation.DeactivatedAt, NpgResponseCode: deactivation.NPGResponseCode}, nil
 }
 
 func dlqProblem(status int32, detail string) api.ProblemJson {

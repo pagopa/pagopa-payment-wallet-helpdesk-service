@@ -54,3 +54,7 @@ func (s *Server) ResetWalletDeactivationRetryCount(ctx context.Context, request 
 func (s *Server) GetWalletContractIdDeactivationDlq(ctx context.Context, request api.GetWalletContractIdDeactivationDlqRequestObject) (api.GetWalletContractIdDeactivationDlqResponseObject, error) {
 	return s.contractDeactivationDlqService.Search(ctx, request)
 }
+
+func (s *Server) GetWalletContractIdDeactivation(ctx context.Context, request api.GetWalletContractIdDeactivationRequestObject) (api.GetWalletContractIdDeactivationResponseObject, error) {
+	return s.contractDeactivationDlqService.GetDeactivation(ctx, request)
+}

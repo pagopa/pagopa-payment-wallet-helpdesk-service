@@ -9,13 +9,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"pagopa.it/pagopa-payment-wallet-helpdesk-service/cmd/app/api"
 	repo "pagopa.it/pagopa-payment-wallet-helpdesk-service/cmd/repository"
 )
 
 type dlqRepositoryStub struct {
-	page repo.ContractDeactivationDlqPage
-	err  error
+	page         repo.ContractDeactivationDlqPage
+	err          error
+	deactivation *repo.ContractDeactivation
+}
+
+func (r dlqRepositoryStub) GetContractDeactivation(context.Context, string) (*repo.ContractDeactivation, error) {
+	return r.deactivation, r.err
 }
 
 func (r dlqRepositoryStub) Search(context.Context, int, string) (repo.ContractDeactivationDlqPage, error) {
@@ -129,6 +136,38 @@ func TestDlqServiceMapsFailuresAndMalformedEvents(t *testing.T) {
 			}
 			if strings.Contains(recorder.Body.String(), "secret database details") {
 				t.Error("response exposed internal error")
+			}
+		})
+	}
+}
+
+func TestDlqServiceGetDeactivation(t *testing.T) {
+	at := time.Date(2026, 8, 11, 13, 24, 47, 0, time.UTC)
+	walletID := uuid.MustParse("00000000-0000-4000-8000-000000000001")
+	for _, tc := range []struct {
+		name string
+		stub dlqRepositoryStub
+		want int
+		body string
+	}{
+		{name: "deactivated", stub: dlqRepositoryStub{deactivation: &repo.ContractDeactivation{DeactivatedAt: at, NPGResponseCode: "200"}}, want: 200,
+			body: `{"deactivatedAt":"2026-08-11T13:24:47Z","npgResponseCode":"200"}`},
+		{name: "missing event", stub: dlqRepositoryStub{}, want: 404},
+		{name: "database failure", stub: dlqRepositoryStub{err: errors.New("secret database details")}, want: 500},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := &ContractDeactivationDlqService{repository: tc.stub}
+			response, err := service.GetDeactivation(context.Background(), api.GetWalletContractIdDeactivationRequestObject{WalletId: walletID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			recorder := httptest.NewRecorder()
+			if err := response.VisitGetWalletContractIdDeactivationResponse(recorder); err != nil {
+				t.Fatal(err)
+			}
+			if recorder.Code != tc.want || strings.Contains(recorder.Body.String(), "secret") ||
+				(tc.body != "" && strings.TrimSpace(recorder.Body.String()) != tc.body) {
+				t.Fatalf("unexpected response %d: %s", recorder.Code, recorder.Body.String())
 			}
 		})
 	}

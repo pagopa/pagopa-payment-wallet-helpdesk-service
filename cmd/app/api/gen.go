@@ -165,15 +165,21 @@ type WalletApplicationInfo struct {
 // WalletApplicationStatus Enumeration of wallet statuses
 type WalletApplicationStatus string
 
+// WalletContractIdDeactivation Successful contract ID deactivation of a wallet
+type WalletContractIdDeactivation struct {
+	// DeactivatedAt timestamp of the successful contractId deactivation
+	DeactivatedAt time.Time `json:"deactivatedAt"`
+
+	// NpgResponseCode NPG response code recorded in the contractId deactivation event
+	NpgResponseCode string `json:"npgResponseCode"`
+}
+
 // WalletContractIdDeactivationDlqDetail Wallet entry from the DLQ. If there are no matching events, contractId
 // and deactivationErrors are omitted. If matching event data is malformed,
 // both detail fields are also omitted.
 type WalletContractIdDeactivationDlqDetail struct {
 	// ContractId Latest contract ID whose deactivation failed; omitted when event details are unavailable
 	ContractId *string `json:"contractId,omitempty"`
-
-	// ContractIdDeactivatedAt timestamp of successful contractId deactivation, if any
-	ContractIdDeactivatedAt *time.Time `json:"contractIdDeactivatedAt,omitempty"`
 
 	// CreatedAt DLQ event creation timestamp
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
@@ -273,6 +279,9 @@ type ServerInterface interface {
 	// GetWalletById Retrieve wallet by id
 	// (GET /helpdesk/wallets/{walletId})
 	GetWalletById(c *gin.Context, walletId WalletId)
+	// GetWalletContractIdDeactivation Check the contract ID deactivation of a wallet
+	// (GET /helpdesk/wallets/{walletId}/contractId/deactivation)
+	GetWalletContractIdDeactivation(c *gin.Context, walletId WalletId)
 	// ResetWalletDeactivationRetryCount Reset the wallet contract deactivation retry counter
 	// (PATCH /helpdesk/wallets/{walletId}/deactivationRetryCount)
 	ResetWalletDeactivationRetryCount(c *gin.Context, walletId WalletId)
@@ -395,6 +404,31 @@ func (siw *ServerInterfaceWrapper) GetWalletById(c *gin.Context) {
 	siw.Handler.GetWalletById(c, walletId)
 }
 
+// GetWalletContractIdDeactivation operation middleware
+func (siw *ServerInterfaceWrapper) GetWalletContractIdDeactivation(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "walletId" -------------
+	var walletId WalletId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "walletId", c.Param("walletId"), &walletId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter walletId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetWalletContractIdDeactivation(c, walletId)
+}
+
 // ResetWalletDeactivationRetryCount operation middleware
 func (siw *ServerInterfaceWrapper) ResetWalletDeactivationRetryCount(c *gin.Context) {
 
@@ -463,6 +497,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/info", wrapper.GetServiceInfo)
 	router.GET(options.BaseURL+"/helpdesk/wallets/contractId/deactivations/dlq", wrapper.GetWalletContractIdDeactivationDlq)
 	router.PATCH(options.BaseURL+"/helpdesk/wallets/:walletId/deactivationRetryCount", wrapper.ResetWalletDeactivationRetryCount)
+	router.GET(options.BaseURL+"/helpdesk/wallets/:walletId/contractId/deactivation", wrapper.GetWalletContractIdDeactivation)
 	router.GET(options.BaseURL+"/helpdesk/wallets/:walletId", wrapper.GetWalletById)
 	router.GET(options.BaseURL+"/helpdesk/users/:userId/wallets", wrapper.GetWalletsByUserId)
 }
@@ -702,6 +737,84 @@ func (response GetWalletById500JSONResponse) VisitGetWalletByIdResponse(w http.R
 	return err
 }
 
+type GetWalletContractIdDeactivationRequestObject struct {
+	WalletId WalletId `json:"walletId"`
+}
+
+type GetWalletContractIdDeactivationResponseObject interface {
+	VisitGetWalletContractIdDeactivationResponse(w http.ResponseWriter) error
+}
+
+type GetWalletContractIdDeactivation200JSONResponse WalletContractIdDeactivation
+
+func (response GetWalletContractIdDeactivation200JSONResponse) VisitGetWalletContractIdDeactivationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWalletContractIdDeactivation400JSONResponse ProblemJson
+
+func (response GetWalletContractIdDeactivation400JSONResponse) VisitGetWalletContractIdDeactivationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWalletContractIdDeactivation401JSONResponse ProblemJson
+
+func (response GetWalletContractIdDeactivation401JSONResponse) VisitGetWalletContractIdDeactivationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWalletContractIdDeactivation404JSONResponse ProblemJson
+
+func (response GetWalletContractIdDeactivation404JSONResponse) VisitGetWalletContractIdDeactivationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWalletContractIdDeactivation500JSONResponse ProblemJson
+
+func (response GetWalletContractIdDeactivation500JSONResponse) VisitGetWalletContractIdDeactivationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ResetWalletDeactivationRetryCountRequestObject struct {
 	WalletId WalletId `json:"walletId"`
 }
@@ -820,6 +933,9 @@ type StrictServerInterface interface {
 	// GetWalletById Retrieve wallet by id
 	// (GET /helpdesk/wallets/{walletId})
 	GetWalletById(ctx context.Context, request GetWalletByIdRequestObject) (GetWalletByIdResponseObject, error)
+	// GetWalletContractIdDeactivation Check the contract ID deactivation of a wallet
+	// (GET /helpdesk/wallets/{walletId}/contractId/deactivation)
+	GetWalletContractIdDeactivation(ctx context.Context, request GetWalletContractIdDeactivationRequestObject) (GetWalletContractIdDeactivationResponseObject, error)
 	// ResetWalletDeactivationRetryCount Reset the wallet contract deactivation retry counter
 	// (PATCH /helpdesk/wallets/{walletId}/deactivationRetryCount)
 	ResetWalletDeactivationRetryCount(ctx context.Context, request ResetWalletDeactivationRetryCountRequestObject) (ResetWalletDeactivationRetryCountResponseObject, error)
@@ -958,6 +1074,32 @@ func (sh *strictHandler) GetWalletById(ctx *gin.Context, walletId WalletId) {
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(GetWalletByIdResponseObject); ok {
 		if err := validResponse.VisitGetWalletByIdResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWalletContractIdDeactivation operation middleware
+func (sh *strictHandler) GetWalletContractIdDeactivation(ctx *gin.Context, walletId WalletId) {
+	var request GetWalletContractIdDeactivationRequestObject
+
+	request.WalletId = walletId
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetWalletContractIdDeactivation(ctx, request.(GetWalletContractIdDeactivationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWalletContractIdDeactivation")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetWalletContractIdDeactivationResponseObject); ok {
+		if err := validResponse.VisitGetWalletContractIdDeactivationResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

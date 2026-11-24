@@ -166,6 +166,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProblemJson'
+  /helpdesk/wallets/{walletId}/contractId/deactivation:
+    get:
+      operationId: getWalletContractIdDeactivation
+      tags:
+        - helpdesk
+      summary: Check the contract ID deactivation of a wallet
+      description: |-
+        Verify that the contract ID of the given wallet has been successfully
+        deactivated, i.e. a WalletContractIdDeactivatedEvent exists for it.
+      parameters:
+        - in: path
+          name: walletId
+          required: true
+          schema:
+            $ref: '#/components/schemas/WalletId'
+      responses:
+        '200':
+          description: Contract ID deactivated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletContractIdDeactivation'
+        '400':
+          description: Invalid wallet ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemJson'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemJson'
+        '404':
+          description: No contract ID deactivation found for the wallet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemJson'
+        '500':
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemJson'
   /helpdesk/wallets/{walletId}:
     get:
       operationId: getWalletById
@@ -317,6 +363,20 @@ components:
       required:
         - results
         - continuationCursor
+    WalletContractIdDeactivation:
+      type: object
+      description: Successful contract ID deactivation of a wallet
+      properties:
+        deactivatedAt:
+          type: string
+          format: date-time
+          description: timestamp of the successful contractId deactivation
+        npgResponseCode:
+          type: string
+          description: NPG response code recorded in the contractId deactivation event
+      required:
+        - deactivatedAt
+        - npgResponseCode
     WalletContractIdDeactivationDlqDetail:
       type: object
       description: |-
