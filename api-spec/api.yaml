@@ -334,10 +334,6 @@ components:
           type: string
           format: date-time
           description: DLQ event creation timestamp
-        contractIdDeactivatedAt:
-          type: string
-          format: date-time
-          description: timestamp of successful contractId deactivation, if any
         deactivationErrors:
           type: array
           description: Errors for the latest contract; omitted when event details are unavailable
