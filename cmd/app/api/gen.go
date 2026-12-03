@@ -291,7 +291,7 @@ type WalletContractIdDlqPageResponse struct {
 
 // WalletDetail defines model for WalletDetail.
 type WalletDetail struct {
-	// Applications list of all applications for the wallet
+	// Applications List of all applications for the wallet; empty when none are associated.
 	Applications []WalletApplicationInfo `json:"applications"`
 
 	// Id Wallet ID as a canonical lowercase UUID
