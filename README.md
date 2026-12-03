@@ -219,6 +219,11 @@ info request explicitly uses no authentication. Do not export populated secrets.
 For wallet queries, replace the router placeholder with a real user ID, for
 example `/helpdesk/users/12345/wallets`, not `/helpdesk/users/:userId/wallets`.
 A single wallet can be retrieved with `GET /helpdesk/wallets/<walletId>`.
+This endpoint returns the full wallet record, including validation data,
+application metadata, clients, and lifecycle fields. Nullable fields are returned
+as `null` when not set; a wallet can have no applications (`[]`) or clients (`{}`).
+`details` contains card or PayPal fields when present, without MongoDB's `_class`
+metadata. The by-user endpoint still returns wallet summaries.
 
 Run repository and HTTP integration tests against a disposable local MongoDB:
 

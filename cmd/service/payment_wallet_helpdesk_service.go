@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/google/uuid"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -13,7 +14,7 @@ import (
 
 type paymentWalletRepository interface {
 	GetWallets(string, *string, *string, context.Context) ([]repo.WalletModel, error)
-	GetWalletByID(context.Context, string) (*repo.WalletModel, error)
+	GetWalletByID(context.Context, string) (*repo.WalletDocument, error)
 	ResetDeactivationRetryCount(context.Context, string) (bool, error)
 }
 
@@ -72,13 +73,92 @@ func (p *PaymentWalletHelpdeskService) SearchWallets(c context.Context, request 
 func (p *PaymentWalletHelpdeskService) GetWalletByID(ctx context.Context, request api.GetWalletByIdRequestObject) (api.GetWalletByIdResponseObject, error) {
 	wallet, err := p.paymentWalletRepository.GetWalletByID(ctx, request.WalletId.String())
 	if err != nil {
-		log.Printf("error retrieving wallet [%s]: [%v]", request.WalletId, err)
-		return api.GetWalletById500JSONResponse(p.buildProblemJSON(500, "Unable to retrieve wallet")), nil
+		return walletLookupFailure(request.WalletId, err), nil
 	}
 	if wallet == nil {
 		return api.GetWalletById404JSONResponse(p.buildProblemJSON(404, "No wallet found for input search criteria")), nil
 	}
-	return api.GetWalletById200JSONResponse(toWalletDetail(*wallet)), nil
+	result, err := toFullWallet(request.WalletId, *wallet)
+	if err != nil {
+		return walletLookupFailure(request.WalletId, err), nil
+	}
+	return api.GetWalletById200JSONResponse(result), nil
+}
+
+func walletLookupFailure(id api.WalletId, err error) api.GetWalletById500JSONResponse {
+	log.Printf("error retrieving wallet [%s]: [%v]", id, err)
+	status := int32(500)
+	title, detail := "Error retrieving wallet", "Unable to retrieve wallet"
+	return api.GetWalletById500JSONResponse{Status: &status, Title: &title, Detail: &detail}
+}
+
+func toFullWallet(id api.WalletId, wallet repo.WalletDocument) (api.Wallet, error) {
+	created, updated, err := parseWalletDates(wallet.CreationDate, wallet.UpdateDate)
+	if err != nil {
+		return api.Wallet{}, err
+	}
+	details, err := toFullWalletDetails(wallet.Details)
+	if err != nil {
+		return api.Wallet{}, err
+	}
+	applications := make([]api.WalletApplication, 0, len(wallet.Applications))
+	for _, app := range wallet.Applications {
+		created, updated, err := parseWalletDates(app.CreationDate, app.UpdateDate)
+		if err != nil {
+			return api.Wallet{}, fmt.Errorf("application %q: %w", app.ID, err)
+		}
+		metadata := app.Metadata
+		if metadata == nil {
+			metadata = map[string]*string{}
+		}
+		applications = append(applications, api.WalletApplication{
+			Id: app.ID, Status: app.Status, CreationDate: created, UpdateDate: updated, Metadata: metadata,
+		})
+	}
+	clients := make(map[string]api.WalletClient, len(wallet.Clients))
+	for id, client := range wallet.Clients {
+		clients[id] = api.WalletClient{Status: client.Status}
+	}
+	return api.Wallet{
+		Id: id, UserId: wallet.UserID, Status: wallet.Status, PaymentMethodId: wallet.PaymentMethodID,
+		ContractId: wallet.ContractID, ValidationOperationResult: wallet.ValidationOperationResult,
+		ValidationOperationType: wallet.ValidationOperationType, ValidationErrorCode: wallet.ValidationErrorCode,
+		ErrorReason: wallet.ErrorReason, Applications: applications, Details: details, Clients: clients,
+		Version: wallet.Version, CreationDate: created, UpdateDate: updated, OnboardingChannel: wallet.OnboardingChannel,
+		Ttl: wallet.TTL, DeactivationRetryCount: wallet.DeactivationRetryCount,
+	}, nil
+}
+
+func parseWalletDates(creationDate, updateDate string) (time.Time, time.Time, error) {
+	created, err := time.Parse(time.RFC3339Nano, creationDate)
+	if err != nil {
+		return time.Time{}, time.Time{}, fmt.Errorf("invalid creationDate: %w", err)
+	}
+	updated, err := time.Parse(time.RFC3339Nano, updateDate)
+	if err != nil {
+		return time.Time{}, time.Time{}, fmt.Errorf("invalid updateDate: %w", err)
+	}
+	return created, updated, nil
+}
+
+func toFullWalletDetails(details *repo.WalletDetailsDocument) (*api.Wallet_Details, error) {
+	if details == nil {
+		return nil, nil
+	}
+	result := new(api.Wallet_Details)
+	switch details.GetDetailType() {
+	case "CARDS":
+		return result, result.FromWalletCardDetails(api.WalletCardDetails{
+			Type: api.WalletCardDetailsTypeCARDS, Bin: details.Bin, LastFourDigits: details.LastFourDigits,
+			ExpiryDate: details.ExpiryDate, Brand: details.Brand, PaymentInstrumentGatewayId: details.PaymentInstrumentGatewayID,
+		})
+	case "PAYPAL":
+		return result, result.FromWalletPayPalDetails(api.WalletPayPalDetails{
+			MaskedEmail: details.MaskedEmail, PspId: details.PSPID, PspBusinessName: details.PSPBusinessName,
+		})
+	default:
+		return nil, fmt.Errorf("unsupported wallet details class: %q", details.ClassDiscriminatorField)
+	}
 }
 
 func toWalletDetail(wallet repo.WalletModel) api.WalletDetail {

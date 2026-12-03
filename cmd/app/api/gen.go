@@ -34,6 +34,21 @@ func (e WalletApplicationStatus) Valid() bool {
 	}
 }
 
+// Defines values for WalletCardDetailsType.
+const (
+	WalletCardDetailsTypeCARDS WalletCardDetailsType = "CARDS"
+)
+
+// Valid indicates whether the value is a known member of the WalletCardDetailsType enum.
+func (e WalletCardDetailsType) Valid() bool {
+	switch e {
+	case WalletCardDetailsTypeCARDS:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WalletContractIdDeactivationErrorErrorType.
 const (
 	COMMUNICATIONERROR WalletContractIdDeactivationErrorErrorType = "COMMUNICATION_ERROR"
@@ -84,16 +99,16 @@ func (e WalletStatus) Valid() bool {
 
 // Defines values for WalletType.
 const (
-	CARDS  WalletType = "CARDS"
-	PAYPAL WalletType = "PAYPAL"
+	WalletTypeCARDS  WalletType = "CARDS"
+	WalletTypePAYPAL WalletType = "PAYPAL"
 )
 
 // Valid indicates whether the value is a known member of the WalletType enum.
 func (e WalletType) Valid() bool {
 	switch e {
-	case CARDS:
+	case WalletTypeCARDS:
 		return true
-	case PAYPAL:
+	case WalletTypePAYPAL:
 		return true
 	default:
 		return false
@@ -148,6 +163,44 @@ type ServiceInfo struct {
 // UserId The user ID
 type UserId = string
 
+// Wallet defines model for Wallet.
+type Wallet struct {
+	Applications           []WalletApplication     `json:"applications"`
+	Clients                map[string]WalletClient `json:"clients"`
+	ContractId             *string                 `json:"contractId"`
+	CreationDate           time.Time               `json:"creationDate"`
+	DeactivationRetryCount *int32                  `json:"deactivationRetryCount"`
+	Details                *Wallet_Details         `json:"details"`
+	ErrorReason            *string                 `json:"errorReason"`
+
+	// Id Wallet ID as a canonical lowercase UUID
+	Id                        WalletId  `json:"id"`
+	OnboardingChannel         string    `json:"onboardingChannel"`
+	PaymentMethodId           string    `json:"paymentMethodId"`
+	Status                    string    `json:"status"`
+	Ttl                       *int32    `json:"ttl"`
+	UpdateDate                time.Time `json:"updateDate"`
+	UserId                    string    `json:"userId"`
+	ValidationErrorCode       *string   `json:"validationErrorCode"`
+	ValidationOperationResult *string   `json:"validationOperationResult"`
+	ValidationOperationType   *string   `json:"validationOperationType"`
+	Version                   int32     `json:"version"`
+}
+
+// Wallet_Details defines model for Wallet.Details.
+type Wallet_Details struct {
+	union json.RawMessage
+}
+
+// WalletApplication defines model for WalletApplication.
+type WalletApplication struct {
+	CreationDate time.Time          `json:"creationDate"`
+	Id           string             `json:"id"`
+	Metadata     map[string]*string `json:"metadata"`
+	Status       string             `json:"status"`
+	UpdateDate   time.Time          `json:"updateDate"`
+}
+
 // WalletApplicationId id of the application associated to the wallet
 type WalletApplicationId = string
 
@@ -164,6 +217,24 @@ type WalletApplicationInfo struct {
 
 // WalletApplicationStatus Enumeration of wallet statuses
 type WalletApplicationStatus string
+
+// WalletCardDetails defines model for WalletCardDetails.
+type WalletCardDetails struct {
+	Bin                        string                `json:"bin"`
+	Brand                      string                `json:"brand"`
+	ExpiryDate                 string                `json:"expiryDate"`
+	LastFourDigits             string                `json:"lastFourDigits"`
+	PaymentInstrumentGatewayId string                `json:"paymentInstrumentGatewayId"`
+	Type                       WalletCardDetailsType `json:"type"`
+}
+
+// WalletCardDetailsType defines model for WalletCardDetails.Type.
+type WalletCardDetailsType string
+
+// WalletClient defines model for WalletClient.
+type WalletClient struct {
+	Status string `json:"status"`
+}
 
 // WalletContractIdDeactivation Successful contract ID deactivation of a wallet
 type WalletContractIdDeactivation struct {
@@ -239,6 +310,13 @@ type WalletDetail struct {
 // WalletId Wallet ID as a canonical lowercase UUID
 type WalletId = openapi_types.UUID
 
+// WalletPayPalDetails defines model for WalletPayPalDetails.
+type WalletPayPalDetails struct {
+	MaskedEmail     *string `json:"maskedEmail"`
+	PspBusinessName string  `json:"pspBusinessName"`
+	PspId           string  `json:"pspId"`
+}
+
 // WalletStatus Enumeration of wallet statuses
 type WalletStatus string
 
@@ -266,6 +344,68 @@ type GetWalletContractIdDeactivationDlqParams struct {
 
 	// ContinuationCursor Opaque continuation cursor returned by the previous page
 	ContinuationCursor *string `form:"continuationCursor,omitempty" json:"continuationCursor,omitempty"`
+}
+
+// AsWalletCardDetails returns the union data inside the Wallet_Details as a WalletCardDetails
+func (t Wallet_Details) AsWalletCardDetails() (WalletCardDetails, error) {
+	var body WalletCardDetails
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromWalletCardDetails overwrites any union data inside the Wallet_Details as the provided WalletCardDetails
+func (t *Wallet_Details) FromWalletCardDetails(v WalletCardDetails) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeWalletCardDetails performs a merge with any union data inside the Wallet_Details, using the provided WalletCardDetails
+func (t *Wallet_Details) MergeWalletCardDetails(v WalletCardDetails) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsWalletPayPalDetails returns the union data inside the Wallet_Details as a WalletPayPalDetails
+func (t Wallet_Details) AsWalletPayPalDetails() (WalletPayPalDetails, error) {
+	var body WalletPayPalDetails
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromWalletPayPalDetails overwrites any union data inside the Wallet_Details as the provided WalletPayPalDetails
+func (t *Wallet_Details) FromWalletPayPalDetails(v WalletPayPalDetails) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeWalletPayPalDetails performs a merge with any union data inside the Wallet_Details, using the provided WalletPayPalDetails
+func (t *Wallet_Details) MergeWalletPayPalDetails(v WalletPayPalDetails) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t Wallet_Details) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *Wallet_Details) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
 }
 
 // ServerInterface represents all server handlers.
@@ -667,7 +807,7 @@ type GetWalletByIdResponseObject interface {
 	VisitGetWalletByIdResponse(w http.ResponseWriter) error
 }
 
-type GetWalletById200JSONResponse WalletDetail
+type GetWalletById200JSONResponse Wallet
 
 func (response GetWalletById200JSONResponse) VisitGetWalletByIdResponse(w http.ResponseWriter) error {
 

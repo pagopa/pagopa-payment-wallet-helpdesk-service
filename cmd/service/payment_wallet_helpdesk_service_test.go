@@ -8,10 +8,13 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
+	"go.mongodb.org/mongo-driver/bson"
 
 	"pagopa.it/pagopa-payment-wallet-helpdesk-service/cmd/app/api"
 	repo "pagopa.it/pagopa-payment-wallet-helpdesk-service/cmd/repository"
@@ -19,7 +22,7 @@ import (
 
 type paymentWalletRepositoryStub struct {
 	reset func(context.Context, string) (bool, error)
-	byID  func(context.Context, string) (*repo.WalletModel, error)
+	byID  func(context.Context, string) (*repo.WalletDocument, error)
 	get   func(string, *string, *string, context.Context) ([]repo.WalletModel, error)
 }
 
@@ -27,7 +30,7 @@ func (r paymentWalletRepositoryStub) ResetDeactivationRetryCount(ctx context.Con
 	return r.reset(ctx, id)
 }
 
-func (r paymentWalletRepositoryStub) GetWalletByID(ctx context.Context, id string) (*repo.WalletModel, error) {
+func (r paymentWalletRepositoryStub) GetWalletByID(ctx context.Context, id string) (*repo.WalletDocument, error) {
 	return r.byID(ctx, id)
 }
 
@@ -154,27 +157,70 @@ func TestSearchWalletsPreservesRepositoryFiltersAndResponse(t *testing.T) {
 
 func TestGetWalletByIDMapsRepositoryResults(t *testing.T) {
 	const walletID = "00000000-0000-4000-8000-000000000001"
+	const created = "2024-06-17T14:58:40.428040266Z"
+	const updated = "2024-06-17T14:58:52Z"
+	spec, err := openapi3.NewLoader().LoadFromFile("../../api-spec/api.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
-		name   string
-		wallet *repo.WalletModel
-		err    error
-		want   int
+		name       string
+		fields     bson.M
+		err        error
+		want       int
+		wantFields string
 	}{
-		{name: "found", wallet: &repo.WalletModel{
-			ID: walletID, Status: "VALIDATED", OnboardingChannel: "IO",
-			Details:      repo.WalletDetailsModel{ClassDiscriminatorField: "it.pagopa.wallet.documents.wallets.details.PayPalDetails"},
-			Applications: []repo.ApplicationModel{{ID: "PAGOPA", Status: "ENABLED"}},
-		}, want: http.StatusOK},
+		{name: "card wallet", fields: bson.M{
+			"contractId": "contract", "validationOperationResult": "EXECUTED", "validationOperationType": "VERIFICATION",
+			"validationErrorCode": "000", "errorReason": "reason", "ttl": int32(3600), "deactivationRetryCount": int32(0),
+			"applications": bson.A{bson.M{
+				"_id": "PAGOPA", "status": "ENABLED", "creationDate": created, "updateDate": updated,
+				"metadata": bson.M{"key": "value", "unset": nil},
+			}},
+			"clients": bson.M{"IO": bson.M{"status": "ENABLED"}},
+			"details": bson.M{
+				"_class": "it.pagopa.wallet.documents.wallets.details.CardDetails", "type": "CARDS", "bin": "12345678",
+				"lastFourDigits": "1234", "expiryDate": "209912", "brand": "VISA", "paymentInstrumentGatewayId": "instrument",
+				"internalOnly": "not returned",
+			},
+		}, want: http.StatusOK, wantFields: `{
+			"contractId":"contract","validationOperationResult":"EXECUTED","validationOperationType":"VERIFICATION",
+			"validationErrorCode":"000","errorReason":"reason","ttl":3600,"deactivationRetryCount":0,
+			"applications":[{"id":"PAGOPA","status":"ENABLED","creationDate":"` + created + `","updateDate":"` + updated + `","metadata":{"key":"value","unset":null}}],
+			"clients":{"IO":{"status":"ENABLED"}},"details":{"type":"CARDS","bin":"12345678","lastFourDigits":"1234",
+			"expiryDate":"209912","brand":"VISA","paymentInstrumentGatewayId":"instrument"}
+		}`},
+		{name: "PayPal wallet", fields: bson.M{"details": bson.M{
+			"_class": "it.pagopa.wallet.documents.wallets.details.PayPalDetails", "pspId": "BCITITMM", "pspBusinessName": "Intesa",
+		}}, want: http.StatusOK, wantFields: `{"details":{"maskedEmail":null,"pspId":"BCITITMM","pspBusinessName":"Intesa"}}`},
+		{name: "wallet without details", fields: bson.M{"details": nil}, want: http.StatusOK, wantFields: `{}`},
+		{name: "malformed wallet timestamp", fields: bson.M{"creationDate": "invalid"}, want: http.StatusInternalServerError},
 		{name: "not found", want: http.StatusNotFound},
 		{name: "database failure", err: errors.New("secret database details"), want: http.StatusInternalServerError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &PaymentWalletHelpdeskService{paymentWalletRepository: paymentWalletRepositoryStub{
-				byID: func(_ context.Context, id string) (*repo.WalletModel, error) {
+				byID: func(_ context.Context, id string) (*repo.WalletDocument, error) {
 					if id != walletID {
 						t.Fatalf("wrong wallet id %q", id)
 					}
-					return tc.wallet, tc.err
+					if tc.fields == nil {
+						return nil, tc.err
+					}
+					doc := bson.M{"_id": walletID, "userId": "user", "status": "VALIDATED", "paymentMethodId": "method",
+						"creationDate": created, "updateDate": updated, "onboardingChannel": "IO", "version": int32(4)}
+					for key, value := range tc.fields {
+						doc[key] = value
+					}
+					raw, err := bson.Marshal(doc)
+					if err != nil {
+						t.Fatal(err)
+					}
+					var wallet repo.WalletDocument
+					if err := bson.Unmarshal(raw, &wallet); err != nil {
+						t.Fatal(err)
+					}
+					return &wallet, nil
 				},
 			}}
 			response, err := s.GetWalletByID(context.Background(), api.GetWalletByIdRequestObject{WalletId: uuid.MustParse(walletID)})
@@ -192,12 +238,25 @@ func TestGetWalletByIDMapsRepositoryResults(t *testing.T) {
 				t.Fatalf("internal details leaked: %s", recorder.Body.String())
 			}
 			if tc.want == http.StatusOK {
-				var body api.WalletDetail
+				var body map[string]any
 				if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 					t.Fatal(err)
 				}
-				if body.Id.String() != walletID || body.Type != "PAYPAL" || len(body.Applications) != 1 {
-					t.Fatalf("unexpected wallet detail: %s", recorder.Body.String())
+				want := map[string]any{
+					"id": walletID, "userId": "user", "status": "VALIDATED", "paymentMethodId": "method",
+					"creationDate": created, "updateDate": updated, "onboardingChannel": "IO", "version": float64(4),
+					"contractId": nil, "validationOperationResult": nil, "validationOperationType": nil, "validationErrorCode": nil,
+					"errorReason": nil, "ttl": nil, "deactivationRetryCount": nil, "details": nil,
+					"applications": []any{}, "clients": map[string]any{},
+				}
+				if err := json.Unmarshal([]byte(tc.wantFields), &want); err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(body, want) {
+					t.Fatalf("unexpected wallet payload: %s", recorder.Body.String())
+				}
+				if err := spec.Components.Schemas["Wallet"].Value.VisitJSON(body); err != nil {
+					t.Fatalf("response does not match OpenAPI: %v", err)
 				}
 			}
 		})

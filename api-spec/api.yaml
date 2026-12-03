@@ -217,7 +217,7 @@ paths:
       operationId: getWalletById
       tags:
         - helpdesk
-      description: Retrieve wallet by it's id
+      description: Retrieve the full wallet by its ID
       summary: Retrieve wallet by id
       parameters:
         - in: path
@@ -232,7 +232,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/WalletDetail'
+                $ref: '#/components/schemas/Wallet'
         '400':
           description: Formally invalid input
           content:
@@ -432,6 +432,139 @@ components:
         - version
       example:
         version: "1.0.0"
+    Wallet:
+      type: object
+      required:
+        - id
+        - userId
+        - status
+        - paymentMethodId
+        - contractId
+        - validationOperationResult
+        - validationOperationType
+        - validationErrorCode
+        - errorReason
+        - applications
+        - details
+        - clients
+        - version
+        - creationDate
+        - updateDate
+        - onboardingChannel
+        - ttl
+        - deactivationRetryCount
+      properties:
+        id:
+          $ref: '#/components/schemas/WalletId'
+        userId:
+          type: string
+        status:
+          type: string
+        paymentMethodId:
+          type: string
+        contractId:
+          type: string
+          nullable: true
+        validationOperationResult:
+          type: string
+          nullable: true
+        validationOperationType:
+          type: string
+          nullable: true
+        validationErrorCode:
+          type: string
+          nullable: true
+        errorReason:
+          type: string
+          nullable: true
+        applications:
+          type: array
+          items:
+            $ref: '#/components/schemas/WalletApplication'
+        details:
+          type: object
+          nullable: true
+          oneOf:
+            - $ref: '#/components/schemas/WalletCardDetails'
+            - $ref: '#/components/schemas/WalletPayPalDetails'
+        clients:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/WalletClient'
+        version:
+          type: integer
+          format: int32
+        creationDate:
+          type: string
+          format: date-time
+        updateDate:
+          type: string
+          format: date-time
+        onboardingChannel:
+          type: string
+        ttl:
+          type: integer
+          format: int32
+          nullable: true
+        deactivationRetryCount:
+          type: integer
+          format: int32
+          nullable: true
+    WalletApplication:
+      type: object
+      required: [id, status, creationDate, updateDate, metadata]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+        creationDate:
+          type: string
+          format: date-time
+        updateDate:
+          type: string
+          format: date-time
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+            nullable: true
+    WalletClient:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+    WalletCardDetails:
+      type: object
+      additionalProperties: false
+      required: [type, bin, lastFourDigits, expiryDate, brand, paymentInstrumentGatewayId]
+      properties:
+        type:
+          type: string
+          enum: [CARDS]
+        bin:
+          type: string
+        lastFourDigits:
+          type: string
+        expiryDate:
+          type: string
+        brand:
+          type: string
+        paymentInstrumentGatewayId:
+          type: string
+    WalletPayPalDetails:
+      type: object
+      additionalProperties: false
+      required: [maskedEmail, pspId, pspBusinessName]
+      properties:
+        maskedEmail:
+          type: string
+          nullable: true
+        pspId:
+          type: string
+        pspBusinessName:
+          type: string
     WalletsDetails:
       type: object
       properties:

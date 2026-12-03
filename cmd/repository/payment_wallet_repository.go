@@ -36,8 +36,8 @@ func (p *PaymentWalletRepository) ResetDeactivationRetryCount(ctx context.Contex
 	return result.MatchedCount > 0, nil
 }
 
-func (p *PaymentWalletRepository) GetWalletByID(ctx context.Context, walletID string) (*WalletModel, error) {
-	var wallet WalletModel
+func (p *PaymentWalletRepository) GetWalletByID(ctx context.Context, walletID string) (*WalletDocument, error) {
+	var wallet WalletDocument
 	err := p.collection.FindOne(ctx, bson.M{"_id": walletID}).Decode(&wallet)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return nil, nil
