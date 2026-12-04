@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"time"
 
 	"github.com/google/uuid"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -16,6 +17,7 @@ import (
 
 type dlqRepository interface {
 	Search(context.Context, int, string) (repo.ContractDeactivationDlqPage, error)
+	GetContractDeactivation(context.Context, string) (*repo.ContractDeactivation, error)
 }
 
 type ContractDeactivationDlqService struct {
@@ -48,7 +50,7 @@ func (s *ContractDeactivationDlqService) Search(ctx context.Context, request api
 	}
 	results := make([]api.WalletContractIdDeactivationDlqDetail, 0, len(page.Entries))
 	for _, entry := range page.Entries {
-		detail, err := dlqDetail(entry.ID, eventsByWallet[entry.ID])
+		detail, err := dlqDetail(entry, eventsByWallet[entry.ID])
 		if err != nil {
 			log.Printf("Malformed contract deactivation DLQ data: %v", err)
 		}
@@ -59,13 +61,29 @@ func (s *ContractDeactivationDlqService) Search(ctx context.Context, request api
 	}, nil
 }
 
+func (s *ContractDeactivationDlqService) GetDeactivation(ctx context.Context, request api.GetWalletContractIdDeactivationRequestObject) (api.GetWalletContractIdDeactivationResponseObject, error) {
+	deactivation, err := s.repository.GetContractDeactivation(ctx, request.WalletId.String())
+	if err != nil {
+		log.Printf("Error checking contract ID deactivation of wallet %s: %v", request.WalletId, err)
+		return api.GetWalletContractIdDeactivation500JSONResponse(dlqProblem(500, "Unable to retrieve contract ID deactivation")), nil
+	}
+	if deactivation == nil {
+		return api.GetWalletContractIdDeactivation404JSONResponse(dlqProblem(404, "No contract ID deactivation found for the wallet")), nil
+	}
+	return api.GetWalletContractIdDeactivation200JSONResponse{DeactivatedAt: deactivation.DeactivatedAt, NpgResponseCode: deactivation.NPGResponseCode}, nil
+}
+
 func dlqProblem(status int32, detail string) api.ProblemJson {
 	title := "Contract ID deactivation DLQ search"
 	return api.ProblemJson{Status: &status, Title: &title, Detail: &detail}
 }
 
-func dlqDetail(walletID string, events []repo.ContractDeactivationErrorEvent) (api.WalletContractIdDeactivationDlqDetail, error) {
+func dlqDetail(entry repo.ContractDeactivationDlqEntry, events []repo.ContractDeactivationErrorEvent) (api.WalletContractIdDeactivationDlqDetail, error) {
+	walletID := entry.ID
 	result := api.WalletContractIdDeactivationDlqDetail{Id: walletID}
+	if createdAt, err := time.Parse(time.RFC3339Nano, entry.Timestamp); err == nil {
+		result.CreatedAt = &createdAt
+	}
 	if len(events) == 0 {
 		return result, nil
 	}
@@ -96,9 +114,11 @@ func dlqDetail(walletID string, events []repo.ContractDeactivationErrorEvent) (a
 	deactivationErrors := make([]api.WalletContractIdDeactivationError, 0, len(events))
 	for _, event := range events {
 		if event.ContractID == contractID {
+			timestamp := event.Timestamp
 			deactivationErrors = append(deactivationErrors, api.WalletContractIdDeactivationError{
 				ErrorType:     api.WalletContractIdDeactivationErrorErrorType(event.ErrorType),
 				HttpErrorCode: event.HTTPErrorCode, NpgErrorCode: event.NPGErrorCode,
+				Timestamp: &timestamp,
 			})
 		}
 	}

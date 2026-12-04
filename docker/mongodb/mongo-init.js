@@ -85,7 +85,14 @@ db.getCollection('payment-wallets-log-events').insertMany([
     "npgErrorCode": "PG_0017",
     "attemptNumber": 1,
     "_class": "it.pagopa.wallet.audit.WalletContractIdDeactivationErrorEvent"
-  }
+  },
+     {
+       "_id": "00000000-0000-4000-8000-000000000006",
+       "walletId": "2ed38e1d-a712-4ca4-b1a0-990554ade985",
+       "timestamp": "2026-08-11T13:24:47.978419013Z",
+       "npgResponseCode": "200",
+       "_class": "it.pagopa.wallet.audit.WalletContractIdDeactivatedEvent"
+     }
 ]);
 
 //create and populate payment-wallets collection

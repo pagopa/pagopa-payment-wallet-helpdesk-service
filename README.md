@@ -61,11 +61,6 @@ If you want to start the application without too much hassle, you can just copy 
 $ cp .env.example .env
 ```
 
-to get the local database configuration. Before starting, set
-`SECURITY_API_KEYS_PRIMARY` and `SECURITY_API_KEYS_SECONDARY` in `.env` to two
-independently generated secret values. They are intentionally empty in
-`.env.example`; there are no default API keys.
-
 If you want to customize the application environment, reference this table:
 
 | Variable name | Description | type | default |
@@ -217,7 +212,13 @@ Wallet requests inherit collection-level `x-api-key` authentication; the service
 info request explicitly uses no authentication. Do not export populated secrets.
 
 For wallet queries, replace the router placeholder with a real user ID, for
-example `/helpdesk/wallets/12345`, not `/helpdesk/wallets/:userId`.
+example `/helpdesk/users/12345/wallets`, not `/helpdesk/users/:userId/wallets`.
+A single wallet can be retrieved with `GET /helpdesk/wallets/<walletId>`.
+This endpoint returns the full wallet record, including validation data,
+application metadata, clients, and lifecycle fields. Nullable fields are returned
+as `null` when not set; a wallet can have no applications (`[]`) or clients (`{}`).
+`details` contains card or PayPal fields when present, without MongoDB's `_class`
+metadata. The by-user endpoint still returns wallet summaries.
 
 Run repository and HTTP integration tests against a disposable local MongoDB:
 

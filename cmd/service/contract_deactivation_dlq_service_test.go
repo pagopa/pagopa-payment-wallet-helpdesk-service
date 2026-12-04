@@ -9,13 +9,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"pagopa.it/pagopa-payment-wallet-helpdesk-service/cmd/app/api"
 	repo "pagopa.it/pagopa-payment-wallet-helpdesk-service/cmd/repository"
 )
 
 type dlqRepositoryStub struct {
-	page repo.ContractDeactivationDlqPage
-	err  error
+	page         repo.ContractDeactivationDlqPage
+	err          error
+	deactivation *repo.ContractDeactivation
+}
+
+func (r dlqRepositoryStub) GetContractDeactivation(context.Context, string) (*repo.ContractDeactivation, error) {
+	return r.deactivation, r.err
 }
 
 func (r dlqRepositoryStub) Search(context.Context, int, string) (repo.ContractDeactivationDlqPage, error) {
@@ -27,7 +34,7 @@ func TestDlqServiceMapsLatestContractAndOrdersAttempts(t *testing.T) {
 	httpCode := int32(500)
 	npgCode := "PG_0017"
 	page := repo.ContractDeactivationDlqPage{
-		Entries: []repo.ContractDeactivationDlqEntry{{ID: "wallet-2"}, {ID: "wallet-1"}},
+		Entries: []repo.ContractDeactivationDlqEntry{{ID: "wallet-2", Timestamp: "2026-08-11T13:30:00Z"}, {ID: "wallet-1", Timestamp: "2026-08-11T13:25:00Z"}},
 		Events: []repo.ContractDeactivationErrorEvent{
 			{ID: "00000000-0000-4000-8000-000000000001", WalletID: "wallet-1", ContractID: "old-contract", Timestamp: at,
 				ErrorType: "COMMUNICATION_ERROR", AttemptNumber: 1},
@@ -51,7 +58,7 @@ func TestDlqServiceMapsLatestContractAndOrdersAttempts(t *testing.T) {
 	if err := response.VisitGetWalletContractIdDeactivationDlqResponse(recorder); err != nil {
 		t.Fatal(err)
 	}
-	want := `{"continuationCursor":"next-page","results":[{"contractId":"other-contract","deactivationErrors":[{"errorType":"COMMUNICATION_ERROR"}],"id":"wallet-2"},{"contractId":"current-contract","deactivationErrors":[{"errorType":"COMMUNICATION_ERROR"},{"errorType":"KO_RESPONSE_RECEIVED","httpErrorCode":500,"npgErrorCode":"PG_0017"}],"id":"wallet-1"}]}`
+	want := `{"continuationCursor":"next-page","results":[{"contractId":"other-contract","createdAt":"2026-08-11T13:30:00Z","deactivationErrors":[{"errorType":"COMMUNICATION_ERROR","timestamp":"2026-08-11T13:24:47Z"}],"id":"wallet-2"},{"contractId":"current-contract","createdAt":"2026-08-11T13:25:00Z","deactivationErrors":[{"errorType":"COMMUNICATION_ERROR","timestamp":"2026-08-11T13:24:48Z"},{"errorType":"KO_RESPONSE_RECEIVED","httpErrorCode":500,"npgErrorCode":"PG_0017","timestamp":"2026-08-11T13:24:49Z"}],"id":"wallet-1"}]}`
 	if recorder.Code != 200 || strings.TrimSpace(recorder.Body.String()) != want {
 		t.Fatalf("unexpected response %d: %s", recorder.Code, recorder.Body.String())
 	}
@@ -129,6 +136,38 @@ func TestDlqServiceMapsFailuresAndMalformedEvents(t *testing.T) {
 			}
 			if strings.Contains(recorder.Body.String(), "secret database details") {
 				t.Error("response exposed internal error")
+			}
+		})
+	}
+}
+
+func TestDlqServiceGetDeactivation(t *testing.T) {
+	at := time.Date(2026, 8, 11, 13, 24, 47, 0, time.UTC)
+	walletID := uuid.MustParse("00000000-0000-4000-8000-000000000001")
+	for _, tc := range []struct {
+		name string
+		stub dlqRepositoryStub
+		want int
+		body string
+	}{
+		{name: "deactivated", stub: dlqRepositoryStub{deactivation: &repo.ContractDeactivation{DeactivatedAt: at, NPGResponseCode: "200"}}, want: 200,
+			body: `{"deactivatedAt":"2026-08-11T13:24:47Z","npgResponseCode":"200"}`},
+		{name: "missing event", stub: dlqRepositoryStub{}, want: 404},
+		{name: "database failure", stub: dlqRepositoryStub{err: errors.New("secret database details")}, want: 500},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := &ContractDeactivationDlqService{repository: tc.stub}
+			response, err := service.GetDeactivation(context.Background(), api.GetWalletContractIdDeactivationRequestObject{WalletId: walletID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			recorder := httptest.NewRecorder()
+			if err := response.VisitGetWalletContractIdDeactivationResponse(recorder); err != nil {
+				t.Fatal(err)
+			}
+			if recorder.Code != tc.want || strings.Contains(recorder.Body.String(), "secret") ||
+				(tc.body != "" && strings.TrimSpace(recorder.Body.String()) != tc.body) {
+				t.Fatalf("unexpected response %d: %s", recorder.Code, recorder.Body.String())
 			}
 		})
 	}

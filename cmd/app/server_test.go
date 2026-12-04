@@ -48,7 +48,7 @@ func TestServerHandlerKeepsInternalErrorsOutOfResponse(t *testing.T) {
 	api.RegisterHandlers(router, newServerHandler(&failingWalletServer{err: internalError}))
 	recorder := httptest.NewRecorder()
 
-	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/helpdesk/wallets/user-id", nil))
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/helpdesk/users/user-id/wallets", nil))
 
 	if recorder.Code != http.StatusInternalServerError {
 		t.Errorf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
@@ -66,6 +66,6 @@ type failingWalletServer struct {
 	err error
 }
 
-func (s *failingWalletServer) GetWallets(context.Context, api.GetWalletsRequestObject) (api.GetWalletsResponseObject, error) {
+func (s *failingWalletServer) GetWalletsByUserId(context.Context, api.GetWalletsByUserIdRequestObject) (api.GetWalletsByUserIdResponseObject, error) {
 	return nil, s.err
 }

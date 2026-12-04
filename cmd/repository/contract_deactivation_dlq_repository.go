@@ -21,6 +21,7 @@ const (
 	ContractDeactivationDlqCollectionNameEnvKey = "PAYMENT_WALLET_CONTRACT_DEACTIVATION_DLQ_COLLECTION_NAME"
 	WalletLogEventsCollectionNameEnvKey         = "PAYMENT_WALLET_LOG_EVENTS_COLLECTION_NAME"
 	ContractDeactivationErrorEventClass         = "it.pagopa.wallet.audit.WalletContractIdDeactivationErrorEvent"
+	ContractDeactivatedEventClass               = "it.pagopa.wallet.audit.WalletContractIdDeactivatedEvent"
 )
 
 var ErrInvalidDlqPagination = errors.New("invalid DLQ pagination")
@@ -216,4 +217,36 @@ func (r *ContractDeactivationDlqRepository) Search(ctx context.Context, pageSize
 		return page, fmt.Errorf("decoding contract deactivation error events: %w", err)
 	}
 	return page, nil
+}
+
+// ContractDeactivation holds the details of a successful contract ID deactivation.
+type ContractDeactivation struct {
+	DeactivatedAt   time.Time
+	NPGResponseCode string
+}
+
+// GetContractDeactivation returns the details of the latest successful contract ID
+// deactivation event of the wallet, or nil when no such event exists.
+func (r *ContractDeactivationDlqRepository) GetContractDeactivation(ctx context.Context, walletID string) (*ContractDeactivation, error) {
+	var event struct {
+		Timestamp       string `bson:"timestamp"`
+		NPGResponseCode string `bson:"npgResponseCode"`
+	}
+	err := r.events.FindOne(ctx, bson.D{
+		{Key: "walletId", Value: walletID},
+		{Key: "_class", Value: ContractDeactivatedEventClass},
+	}, options.FindOne().
+		SetSort(bson.D{{Key: "timestamp", Value: -1}}).
+		SetProjection(bson.D{{Key: "timestamp", Value: 1}, {Key: "npgResponseCode", Value: 1}})).Decode(&event)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("querying contract deactivated event: %w", err)
+	}
+	deactivatedAt, err := time.Parse(time.RFC3339Nano, event.Timestamp)
+	if err != nil {
+		return nil, fmt.Errorf("invalid contract deactivated event timestamp: %w", err)
+	}
+	return &ContractDeactivation{DeactivatedAt: deactivatedAt, NPGResponseCode: event.NPGResponseCode}, nil
 }
