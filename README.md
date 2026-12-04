@@ -61,11 +61,6 @@ If you want to start the application without too much hassle, you can just copy 
 $ cp .env.example .env
 ```
 
-to get the local database configuration. Before starting, set
-`SECURITY_API_KEYS_PRIMARY` and `SECURITY_API_KEYS_SECONDARY` in `.env` to two
-independently generated secret values. They are intentionally empty in
-`.env.example`; there are no default API keys.
-
 If you want to customize the application environment, reference this table:
 
 | Variable name | Description | type | default |
