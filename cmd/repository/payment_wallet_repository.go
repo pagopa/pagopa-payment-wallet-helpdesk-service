@@ -36,6 +36,16 @@ func (p *PaymentWalletRepository) ResetDeactivationRetryCount(ctx context.Contex
 	return result.MatchedCount > 0, nil
 }
 
+func (p *PaymentWalletRepository) DeleteWalletByID(ctx context.Context, walletID string) (bool, error) {
+	result, err := p.collection.DeleteOne(ctx,
+		bson.M{"_id": walletID},
+	)
+	if err != nil {
+		return false, fmt.Errorf("error deleting wallet: %w", err)
+	}
+	return result.DeletedCount > 0, nil
+}
+
 func (p *PaymentWalletRepository) GetWalletByID(ctx context.Context, walletID string) (*WalletDocument, error) {
 	var wallet WalletDocument
 	err := p.collection.FindOne(ctx, bson.M{"_id": walletID}).Decode(&wallet)

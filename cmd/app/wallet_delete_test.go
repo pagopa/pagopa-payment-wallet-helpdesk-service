@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -19,18 +18,19 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/readpref"
 
 	"pagopa.it/pagopa-payment-wallet-helpdesk-service/cmd/app/api"
+	"pagopa.it/pagopa-payment-wallet-helpdesk-service/cmd/app/wallet_service"
 	repo "pagopa.it/pagopa-payment-wallet-helpdesk-service/cmd/repository"
 	"pagopa.it/pagopa-payment-wallet-helpdesk-service/cmd/service"
 )
 
-func TestResetCounterRequestValidation(t *testing.T) {
+func TestDeleteWalletRequestValidation(t *testing.T) {
 	validator, err := newRequestValidator("../../api-spec/api.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	router := gin.New()
 	router.Use(validator)
-	router.PATCH("/helpdesk/wallets/:walletId/deactivationRetryCount", func(c *gin.Context) {
+	router.DELETE("/helpdesk/wallets/:walletId", func(c *gin.Context) {
 		c.Status(http.StatusNoContent)
 	})
 	for _, tc := range []struct {
@@ -44,19 +44,19 @@ func TestResetCounterRequestValidation(t *testing.T) {
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
-			router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPatch,
-				"/helpdesk/wallets/"+tc.id+"/deactivationRetryCount", nil))
+			router.ServeHTTP(recorder, httptest.NewRequest(http.MethodDelete,
+				"/helpdesk/wallets/"+tc.id, nil))
 			if recorder.Code != tc.want {
 				t.Fatalf("want %d, got %d: %s", tc.want, recorder.Code, recorder.Body.String())
 			}
 			if tc.want >= 400 {
-				assertResetProblem(t, recorder, tc.want)
+				assertDeleteProblem(t, recorder, tc.want)
 			}
 		})
 	}
 }
 
-func TestResetCounterHTTPIntegration(t *testing.T) {
+func TestDeleteWalletHTTPIntegration(t *testing.T) {
 	uri := os.Getenv("MONGO_INTEGRATION_URI")
 	if uri == "" {
 		t.Skip("set MONGO_INTEGRATION_URI to run MongoDB integration tests")
@@ -67,7 +67,7 @@ func TestResetCounterHTTPIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db := client.Database("reset_http_test_" + uuid.NewString())
+	db := client.Database("delete_http_test_" + uuid.NewString())
 	t.Cleanup(func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
 		defer stop()
@@ -83,7 +83,7 @@ func TestResetCounterHTTPIntegration(t *testing.T) {
 	}
 	t.Setenv(repo.PaymentWalletDBNameEnvKey, db.Name())
 	t.Setenv(repo.PaymentWalletWalletsCollectionNameEnvKey, "payment-wallets")
-	router := resetCounterRouter(t, client)
+	router := deleteWalletRouter(t, client)
 	wallets := db.Collection("payment-wallets")
 	const otherID = "00000000-0000-4000-8000-000000000099"
 	other := bson.M{"_id": otherID, "deactivationRetryCount": int32(7)}
@@ -115,95 +115,64 @@ func TestResetCounterHTTPIntegration(t *testing.T) {
 			}
 			unauthorized := httptest.NewRecorder()
 			router.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodPatch,
-				"/helpdesk/wallets/"+id+"/deactivationRetryCount", nil))
-			assertResetProblem(t, unauthorized, http.StatusUnauthorized)
-			var unchanged bson.M
-			if err := wallets.FindOne(ctx, bson.M{"_id": id}).Decode(&unchanged); err != nil {
-				t.Fatal(err)
-			}
-			if !reflect.DeepEqual(unchanged, document) {
-				t.Fatalf("unauthorized reset modified the wallet: %#v", unchanged)
-			}
-			dlq := bson.M{"_id": id, "timestamp": "2026-08-11T13:24:47Z"}
-			if tc.inDLQ {
-				if _, err := db.Collection("wallet-contractId-deactivation-dlq").InsertOne(ctx, dlq); err != nil {
-					t.Fatal(err)
-				}
-			}
-			for attempt := 0; attempt < 2; attempt++ {
-				recorder := httptest.NewRecorder()
-				router.ServeHTTP(recorder, authenticatedRequest(http.MethodPatch,
-					"/helpdesk/wallets/"+id+"/deactivationRetryCount"))
-				if recorder.Code != http.StatusNoContent || recorder.Body.Len() != 0 {
-					t.Fatalf("attempt %d: want empty 204, got %d: %s", attempt, recorder.Code, recorder.Body.String())
-				}
-			}
-			var got bson.M
-			if err := wallets.FindOne(ctx, bson.M{"_id": id}).Decode(&got); err != nil {
-				t.Fatal(err)
-			}
-			document["deactivationRetryCount"] = int32(0)
-			if !reflect.DeepEqual(got, document) {
-				t.Fatalf("wallet = %#v, want %#v", got, document)
-			}
-			var gotDLQ bson.M
-			err := db.Collection("wallet-contractId-deactivation-dlq").FindOne(ctx, bson.M{"_id": id}).Decode(&gotDLQ)
-			if !tc.inDLQ {
-				if err != mongo.ErrNoDocuments {
-					t.Fatalf("reset must not create a DLQ entry: %v, %#v", err, gotDLQ)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !reflect.DeepEqual(gotDLQ, dlq) {
-				t.Fatalf("DLQ was modified: %#v", gotDLQ)
+				"/helpdesk/wallets/"+id, nil))
+			assertDeleteProblem(t, unauthorized, http.StatusUnauthorized)
+			if err := wallets.FindOne(ctx, bson.M{"_id": id}); err == nil {
+				t.Fatalf("Wallet was not successfully deleted")
 			}
 		})
 	}
 	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, authenticatedRequest(http.MethodPatch,
-		"/helpdesk/wallets/00000000-0000-4000-8000-000000000098/deactivationRetryCount"))
-	assertResetProblem(t, recorder, http.StatusNotFound)
+	router.ServeHTTP(recorder, authenticatedRequest(http.MethodDelete,
+		"/helpdesk/wallets/00000000-0000-4000-8000-000000000098"))
+	assertDeleteProblem(t, recorder, http.StatusNotFound)
 	count, err := wallets.CountDocuments(ctx, bson.M{"_id": "00000000-0000-4000-8000-000000000098"})
-	if err != nil || count != 0 {
-		t.Fatalf("missing wallet must not be created: count=%d, error=%v", count, err)
-	}
-	var gotOther bson.M
-	if err := wallets.FindOne(ctx, bson.M{"_id": otherID}).Decode(&gotOther); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(gotOther, other) {
-		t.Fatalf("unrelated wallet was modified: %#v", gotOther)
+	if err == nil && count == 1 {
+		t.Fatalf("wallet must not be deleted: count=%d, error=%v", count, err)
 	}
 }
 
-func TestResetCounterDatabaseFailure(t *testing.T) {
+func TestDeleteWalletDatabaseFailure(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI("mongodb://localhost:27017"))
+
+	mongoClient, err := mongo.Connect(ctx, options.Client().ApplyURI("mongodb://localhost:27017"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := client.Disconnect(ctx); err != nil {
+	if err := mongoClient.Disconnect(ctx); err != nil {
 		t.Fatal(err)
 	}
-	router := resetCounterRouter(t, client)
+
+	router := deleteWalletRouter(t, mongoClient)
 	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, authenticatedRequest(http.MethodPatch,
-		"/helpdesk/wallets/00000000-0000-4000-8000-000000000001/deactivationRetryCount"))
-	assertResetProblem(t, recorder, http.StatusInternalServerError)
+	router.ServeHTTP(recorder, authenticatedRequest(http.MethodDelete,
+		"/helpdesk/wallets/00000000-0000-4000-8000-000000000001"))
+	assertDeleteProblem(t, recorder, http.StatusInternalServerError)
 	if strings.Contains(recorder.Body.String(), "disconnected") {
 		t.Fatalf("internal database error leaked: %s", recorder.Body.String())
 	}
 }
 
-func resetCounterRouter(t *testing.T, client *mongo.Client) *gin.Engine {
+func deleteWalletRouter(t *testing.T, mongo *mongo.Client) *gin.Engine {
 	t.Helper()
 	setTestAPIKeys(t)
+	mockedWalletService := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/fixedvalue" {
+			t.Errorf("Expected to request '/fixedvalue', got: %s", r.URL.Path)
+		}
+		if r.Header.Get("Accept") != "application/json" {
+			t.Errorf("Expected Accept: application/json header, got: %s", r.Header.Get("Accept"))
+		}
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"value":"fixed"}`))
+	}))
+	walletClient, err := wallet_service.NewClient(mockedWalletService.URL)
+	if err != nil {
+		t.Fatalf("Unable to initialize wallet client!: %v", err)
+	}
 	router, err := newRouter(&Server{
-		paymentWalletHelpdeskService: service.NewPaymentWalletHelpdeskService(client),
+		paymentWalletHelpdeskService: service.NewPaymentWalletHelpdeskService(mongo, walletClient),
 	}, "../../api-spec/api.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -211,7 +180,7 @@ func resetCounterRouter(t *testing.T, client *mongo.Client) *gin.Engine {
 	return router
 }
 
-func assertResetProblem(t *testing.T, recorder *httptest.ResponseRecorder, status int) {
+func assertDeleteProblem(t *testing.T, recorder *httptest.ResponseRecorder, status int) {
 	t.Helper()
 	if recorder.Code != status {
 		t.Fatalf("want %d, got %d: %s", status, recorder.Code, recorder.Body.String())

@@ -46,8 +46,8 @@ func (s *Server) GetWalletById(ctx context.Context, request api.GetWalletByIdReq
 	return s.paymentWalletHelpdeskService.GetWalletByID(ctx, request)
 }
 
-func (s *Server) ResetWalletDeactivationRetryCount(ctx context.Context, request api.ResetWalletDeactivationRetryCountRequestObject) (api.ResetWalletDeactivationRetryCountResponseObject, error) {
-	return s.paymentWalletHelpdeskService.ResetDeactivationRetryCount(ctx, request)
+func (s *Server) DeleteWallet(ctx context.Context, request api.DeleteWalletRequestObject) (api.DeleteWalletResponseObject, error) {
+	return s.paymentWalletHelpdeskService.DeleteWallet(ctx, request)
 }
 
 //lint:ignore ST1003 Method name must match the generated OpenAPI interface.
