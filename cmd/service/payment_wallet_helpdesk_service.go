@@ -37,7 +37,7 @@ func (p *PaymentWalletHelpdeskService) DeleteWallet(ctx context.Context, request
 	if err != nil {
 		log.Printf("Error deactivating wallet contract: %v", err)
 		return api.DeleteWallet500JSONResponse(p.buildProblemJSON(500, "Unable to deactivate wallet contract", fmt.Sprintf("%v", err))), nil
-	} else if r.StatusCode >= 500 {
+	} else if r.StatusCode != 204 {
 		log.Printf("Error deactivating wallet contract: %v", r.Body)
 		return api.DeleteWallet500JSONResponse(p.buildProblemJSON(500, "Unable to deactivate wallet contract", fmt.Sprintf("%v", r.Body))), nil
 	}
