@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -91,20 +92,18 @@ func TestDeleteWalletHTTPIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
+		id     string
 		name   string
 		status string
 		count  interface{}
-		inDLQ  bool
 	}{
-		{"positive count", "VALIDATED", int32(5), true},
-		{"already zero", "DELETED", int32(0), true},
-		{"missing field", "ERROR", nil, true},
-		{"not in DLQ", "VALIDATED", int32(3), false},
+		{uuid.NewString(), "Unauthorized", "ERROR", int32(0)},
+		{uuid.NewString(), "Not found", "ERROR", int32(1)},
+		{uuid.NewString(), "To be deleted", "ERROR", int32(1)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			id := uuid.NewString()
 			document := bson.M{
-				"_id": id, "userId": "user", "status": tc.status,
+				"_id": tc.id, "userId": "user", "status": tc.status,
 				"contractId": "contract", "details": bson.M{"untouched": "value"},
 			}
 			if tc.count != nil {
@@ -113,22 +112,36 @@ func TestDeleteWalletHTTPIntegration(t *testing.T) {
 			if _, err := wallets.InsertOne(ctx, document); err != nil {
 				t.Fatal(err)
 			}
-			unauthorized := httptest.NewRecorder()
-			router.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodPatch,
-				"/helpdesk/wallets/"+id, nil))
-			assertDeleteProblem(t, unauthorized, http.StatusUnauthorized)
-			if err := wallets.FindOne(ctx, bson.M{"_id": id}); err == nil {
-				t.Fatalf("Wallet was not successfully deleted")
+			recorder := httptest.NewRecorder()
+
+			switch tc.name {
+			case "Unauthorized":
+				router.ServeHTTP(recorder, httptest.NewRequest(http.MethodDelete,
+					"/helpdesk/wallets/"+tc.id, nil))
+				assertDeleteProblem(t, recorder, http.StatusUnauthorized)
+
+				count, err := wallets.CountDocuments(ctx, bson.M{"_id": tc.id})
+				if err == nil && count == 0 {
+					t.Fatalf("wallet must not be deleted if unauthorized: count=%d, error=%v", count, err)
+				}
+			case "Not found":
+				router.ServeHTTP(recorder, authenticatedRequest(http.MethodDelete,
+					"/helpdesk/wallets/"+tc.id))
+				assertDeleteProblem(t, recorder, http.StatusNotFound)
+				count, err := wallets.CountDocuments(ctx, bson.M{"_id": tc.id})
+				if err == nil && count == 0 {
+					t.Fatalf("wallet must not be deleted if not found: count=%d, error=%v", count, err)
+				}
+			case "To be deleted":
+				router.ServeHTTP(recorder, authenticatedRequest(http.MethodDelete,
+					"/helpdesk/wallets/"+tc.id))
+				assertDeleteProblem(t, recorder, http.StatusNoContent)
+				count, err := wallets.CountDocuments(ctx, bson.M{"_id": tc.id})
+				if err == nil && count == 1 {
+					t.Fatalf("wallet must be deleted if happy path: count=%d, error=%v", count, err)
+				}
 			}
 		})
-	}
-	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, authenticatedRequest(http.MethodDelete,
-		"/helpdesk/wallets/00000000-0000-4000-8000-000000000098"))
-	assertDeleteProblem(t, recorder, http.StatusNotFound)
-	count, err := wallets.CountDocuments(ctx, bson.M{"_id": "00000000-0000-4000-8000-000000000098"})
-	if err == nil && count == 1 {
-		t.Fatalf("wallet must not be deleted: count=%d, error=%v", count, err)
 	}
 }
 
@@ -158,13 +171,18 @@ func deleteWalletRouter(t *testing.T, mongo *mongo.Client) *gin.Engine {
 	t.Helper()
 	setTestAPIKeys(t)
 	mockedWalletService := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/fixedvalue" {
-			t.Errorf("Expected to request '/fixedvalue', got: %s", r.URL.Path)
+		regex := "/wallets/[^/]+/contract$"
+		match, err := regexp.MatchString(regex, r.URL.Path)
+		if err != nil {
+			t.Errorf("Unable to compile regexp")
+		}
+		if !match {
+			t.Errorf("Expected to request '%s', got: %s", regex, r.URL.Path)
 		}
 		if r.Header.Get("Accept") != "application/json" {
 			t.Errorf("Expected Accept: application/json header, got: %s", r.Header.Get("Accept"))
 		}
-		w.WriteHeader(http.StatusOK)
+		w.WriteHeader(http.StatusNoContent)
 		w.Write([]byte(`{"value":"fixed"}`))
 	}))
 	walletClient, err := wallet_service.NewClient(mockedWalletService.URL)
