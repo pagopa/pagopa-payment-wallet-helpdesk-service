@@ -4,6 +4,7 @@ import (
 	"log"
 	"path/filepath"
 	"runtime/debug"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -31,7 +32,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("Unable to obtain wallet service base path from env vars")
 	}
-	walletClient, err := wallet_service.NewClient(*path)
+	walletClient, err := wallet_service.NewClient(*path, wallet_service.WithHTTPClient(&http.Client{
+		Timeout: 10 * time.Second,
+	}))
 	if err != nil {
 		log.Fatalf("Unable to initialize wallet client!: %v", err)
 	}
