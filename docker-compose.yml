@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   pagopa-payment-wallet-mongo:
     container_name: pagopa-payment-wallet-mongo
@@ -28,6 +26,22 @@ services:
       - pagopa-payment-wallet-net
     depends_on:
       - pagopa-payment-wallet-mongo
+  pagopa-wallet-service-mock:
+    container_name: pagopa-wallet-service-mock
+    volumes:
+      - type: bind
+        source: ./wallet-service-mock
+        target: /config
+        read_only: true
+      - ./wallet-service-mock/lifecycle-fixtures.json:/fixtures/lifecycle-fixtures.json:ro
+    build:
+      context: .
+      dockerfile: ./wallet-service-mock/Dockerfile.wallet-service
+    ports:
+      - "8081:3000"
+    networks:
+      - pagopa-payment-wallet-net
+
 networks:
   pagopa-payment-wallet-net:
     name: pagopa-payment-wallet-net

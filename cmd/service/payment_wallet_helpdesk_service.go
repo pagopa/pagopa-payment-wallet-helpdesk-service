@@ -9,41 +9,47 @@ import (
 	"github.com/google/uuid"
 	"go.mongodb.org/mongo-driver/mongo"
 	api "pagopa.it/pagopa-payment-wallet-helpdesk-service/cmd/app/api"
+	wallet "pagopa.it/pagopa-payment-wallet-helpdesk-service/cmd/app/wallet_service"
 	repo "pagopa.it/pagopa-payment-wallet-helpdesk-service/cmd/repository"
 )
 
 type paymentWalletRepository interface {
 	GetWallets(string, *string, *string, context.Context) ([]repo.WalletModel, error)
 	GetWalletByID(context.Context, string) (*repo.WalletDocument, error)
-	ResetDeactivationRetryCount(context.Context, string) (bool, error)
+	DeleteWalletByID(context.Context, string) (bool, error)
 }
 
 type PaymentWalletHelpdeskService struct {
-	paymentWalletRepository paymentWalletRepository
+	paymentWalletRepository    paymentWalletRepository
+	paymentWalletServiceClient *wallet.Client
 }
 
-func NewPaymentWalletHelpdeskService(db *mongo.Client) *PaymentWalletHelpdeskService {
+func NewPaymentWalletHelpdeskService(db *mongo.Client, wallet *wallet.Client) *PaymentWalletHelpdeskService {
 	return &PaymentWalletHelpdeskService{
-		paymentWalletRepository: repo.NewPaymentWalletRepository(db),
+		paymentWalletRepository:    repo.NewPaymentWalletRepository(db),
+		paymentWalletServiceClient: wallet,
 	}
 }
 
-func (p *PaymentWalletHelpdeskService) ResetDeactivationRetryCount(ctx context.Context, request api.ResetWalletDeactivationRetryCountRequestObject) (api.ResetWalletDeactivationRetryCountResponseObject, error) {
-	found, err := p.paymentWalletRepository.ResetDeactivationRetryCount(ctx, request.WalletId.String())
+func (p *PaymentWalletHelpdeskService) DeleteWallet(ctx context.Context, request api.DeleteWalletRequestObject) (api.DeleteWalletResponseObject, error) {
+	r, err := p.paymentWalletServiceClient.DeactivateContractByWalletId(ctx, request.WalletId)
+
 	if err != nil {
-		log.Printf("Error resetting wallet deactivation retry count: %v", err)
-		return api.ResetWalletDeactivationRetryCount500JSONResponse(resetCounterProblem(500, "Unable to reset wallet deactivation retry count")), nil
+		log.Printf("Error deactivating wallet contract: %v", err)
+		return api.DeleteWallet500JSONResponse(p.buildProblemJSON(500, "Error deactivating wallet contract", "Unable to deactivate wallet contract")), nil
+	} else if r.StatusCode >= 400 {
+		log.Printf("Error deactivating wallet contract: %v", r.Body)
+		return api.DeleteWallet500JSONResponse(p.buildProblemJSON(500, "Error deactivating wallet contract", fmt.Sprintf("%v", r.Body))), nil
 	}
-	if !found {
-		return api.ResetWalletDeactivationRetryCount404JSONResponse(resetCounterProblem(404, "Wallet not found")), nil
-	}
-	log.Printf("Reset completed for wallet [%s]: deactivationRetryCount is zero", request.WalletId)
-	return api.ResetWalletDeactivationRetryCount204Response{}, nil
-}
 
-func resetCounterProblem(status int32, detail string) api.ProblemJson {
-	title := "Wallet deactivation retry counter reset"
-	return api.ProblemJson{Status: &status, Title: &title, Detail: &detail}
+	deleted, err := p.paymentWalletRepository.DeleteWalletByID(ctx, request.WalletId.String())
+	if err != nil {
+		log.Printf("Error deleting wallet: %v", err)
+		return api.DeleteWallet500JSONResponse(p.buildProblemJSON(500, "Unable to delete wallet", "Error while deleting wallet")), nil
+	}
+
+	log.Printf("Deletion completed with result [%t] for wallet [%s]", deleted, request.WalletId)
+	return api.DeleteWallet204Response{}, nil
 }
 
 func (p *PaymentWalletHelpdeskService) SearchWallets(c context.Context, request api.GetWalletsByUserIdRequestObject) (api.GetWalletsByUserIdResponseObject, error) {
@@ -54,12 +60,12 @@ func (p *PaymentWalletHelpdeskService) SearchWallets(c context.Context, request 
 	wallets, err := p.paymentWalletRepository.GetWallets(userID, (*string)(walletStatus), (*string)(walletType), c)
 	if err != nil {
 		log.Printf("error searching for wallets: [%v]", err)
-		return api.GetWalletsByUserId500JSONResponse(p.buildProblemJSON(500, fmt.Sprintf("%v", err))), err
+		return api.GetWalletsByUserId500JSONResponse(p.buildProblemJSON(500, "Error searching wallets", fmt.Sprintf("%v", err))), err
 
 	}
 	if len(wallets) == 0 {
 		log.Print("No wallet found for input searching parameters")
-		return api.GetWalletsByUserId404JSONResponse(p.buildProblemJSON(404, "No wallet found")), err
+		return api.GetWalletsByUserId404JSONResponse(p.buildProblemJSON(404, "Error searching wallets", "No wallet found")), err
 	}
 	walletDetailsDto := make([]api.WalletDetail, 0, len(wallets))
 	for _, wallet := range wallets {
@@ -76,7 +82,7 @@ func (p *PaymentWalletHelpdeskService) GetWalletByID(ctx context.Context, reques
 		return walletLookupFailure(request.WalletId, err), nil
 	}
 	if wallet == nil {
-		return api.GetWalletById404JSONResponse(p.buildProblemJSON(404, "No wallet found for input search criteria")), nil
+		return api.GetWalletById404JSONResponse(p.buildProblemJSON(404, "Error searching wallets", "No wallet found for input search criteria")), nil
 	}
 	result, err := toFullWallet(request.WalletId, *wallet)
 	if err != nil {
@@ -182,9 +188,8 @@ func toWalletDetail(wallet repo.WalletModel) api.WalletDetail {
 	}
 }
 
-func (p *PaymentWalletHelpdeskService) buildProblemJSON(httpErrorCode int32, errorCause string) api.ProblemJson {
+func (p *PaymentWalletHelpdeskService) buildProblemJSON(httpErrorCode int32, errorTitle string, errorCause string) api.ProblemJson {
 	detail := fmt.Sprintf("error: [%v]", errorCause)
-	errorTitle := "Error searching wallets"
 	return api.ProblemJson{
 		Detail: &detail,
 		Status: &httpErrorCode,

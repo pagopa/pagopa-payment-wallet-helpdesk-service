@@ -309,28 +309,23 @@ producer before it starts writing records. On MongoDB, a TTL index cannot expire
 documents based on a string timestamp; verify the target Cosmos DB TTL mechanism
 separately rather than assuming date-based TTL behavior.
 
-### Reset wallet deactivation retry counter
+### Delete wallet
 
 ```shell
-curl -i -X PATCH \
+curl -i -X DELETE \
   -H "x-api-key: ${SECURITY_API_KEYS_PRIMARY}" \
-  'http://localhost:8080/helpdesk/wallets/<walletId>/deactivationRetryCount'
+  'http://localhost:8080/helpdesk/wallets/<walletId>'
 ```
 
 The endpoint takes no request body. `walletId` must be a canonical lowercase UUID.
-It atomically sets `deactivationRetryCount` to `0` in the `payment-wallets`
-collection, without changing other fields. Any existing wallet can be updated,
-regardless of status or DLQ membership. A missing counter is initialized to zero.
-It does not modify the DLQ or directly trigger a deactivation attempt.
+It first calls `wallet-service` to deactivate the wallet contract.
+Only when the response is successful, it physically deletes the wallet document.
 
-Success returns an empty HTTP 204 response, including when the counter was already
-zero. An invalid wallet ID returns 400, a missing wallet returns 404 (no upsert),
+Success returns an empty HTTP 204 response, including when the contract was already deactivated. An invalid wallet ID returns 400, a missing wallet will return 204 just as `wallet-service` does,
 and database errors return a logged 500 without exposing internal details.
 Errors use `ProblemJson`. As with other wallet endpoints, the API key middleware
 authenticates requests, with APIM enforcing additional access policies.
-
-Successful resets are logged with the wallet ID, including requests where the
-counter was already zero. This application log is not a persistent audit event.
+A log message is available to discriminate if a wallet was *really* physically deleted or not.
 
 The HTTP integration tests exercise the reset against disposable MongoDB databases,
 including repeated requests, missing counters, missing wallets and preservation

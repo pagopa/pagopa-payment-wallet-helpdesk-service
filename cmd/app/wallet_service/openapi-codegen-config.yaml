@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/pagopa/pagopa-wallet-service/refs/tags/2.20.1/api-spec/wallet-api.yaml
+package: wallet_service
+output: client.gen.go
+generate:
+  models: true
+  client: true
