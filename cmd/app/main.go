@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"path/filepath"
 	"runtime/debug"
@@ -32,9 +33,22 @@ func main() {
 	if err != nil {
 		log.Fatalf("Unable to obtain wallet service base path from env vars")
 	}
-	walletClient, err := wallet_service.NewClient(*path, wallet_service.WithHTTPClient(&http.Client{
-		Timeout: 10 * time.Second,
-	}))
+
+	apiKey, err := utils.GetEnvVariable("PAYMENT_WALLET_SERVICE_API_KEY")
+	if err != nil {
+		log.Fatalf("Unable to obtain wallet service api key")
+	}
+
+	walletClient, err := wallet_service.NewClient(
+		*path,
+		wallet_service.WithHTTPClient(&http.Client{
+			Timeout: 10 * time.Second,
+		}),
+		wallet_service.WithRequestEditorFn(func(ctx context.Context, req *http.Request) error {
+			req.Header.Set("x-api-key", *apiKey)
+			return nil
+		}),
+	)
 	if err != nil {
 		log.Fatalf("Unable to initialize wallet client!: %v", err)
 	}

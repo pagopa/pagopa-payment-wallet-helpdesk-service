@@ -96,6 +96,7 @@ microservice-chart:
     MONGO_PASSWORD: mongo-wallet-password
     SECURITY_API_KEYS_PRIMARY: payment-wallet-helpdesk-service-primary-api-key
     SECURITY_API_KEYS_SECONDARY: payment-wallet-helpdesk-service-secondary-api-key
+    PAYMENT_WALLET_SERVICE_API_KEY: payment-wallet-service-active-api-key
   keyvault:
     name: "pagopa-d-pay-wallet-kv"
     tenantId: "7788edaf-0346-4068-9d79-c868aed15b3d"
