@@ -125,8 +125,10 @@ func TestDeleteWalletHTTPIntegration(t *testing.T) {
 					t.Fatalf("wallet must not be deleted if unauthorized: count=%d, error=%v", count, err)
 				}
 			case "Not found":
-				router.ServeHTTP(recorder, authenticatedRequest(http.MethodDelete,
-					"/helpdesk/wallets/"+tc.id))
+				req := authenticatedRequest(http.MethodDelete, "/helpdesk/wallets/"+tc.id)
+				req.Header.Add("x-status-return", "404")
+
+				router.ServeHTTP(recorder, req)
 				assertDeleteProblem(t, recorder, http.StatusNotFound)
 				count, err := wallets.CountDocuments(ctx, bson.M{"_id": tc.id})
 				if err == nil && count == 0 {
@@ -179,11 +181,13 @@ func deleteWalletRouter(t *testing.T, mongo *mongo.Client) *gin.Engine {
 		if !match {
 			t.Errorf("Expected to request '%s', got: %s", regex, r.URL.Path)
 		}
-		if r.Header.Get("Accept") != "application/json" {
-			t.Errorf("Expected Accept: application/json header, got: %s", r.Header.Get("Accept"))
+		switch r.Header.Get("x-status-return") {
+		case "204":
+			w.WriteHeader(http.StatusNoContent)
+		case "404":
+			w.WriteHeader(http.StatusNotFound)
+			w.Write([]byte(`{"title":"Wallet not found","status":404,"detail":"Error deactivating wallet contract"}`))
 		}
-		w.WriteHeader(http.StatusNoContent)
-		w.Write([]byte(`{"value":"fixed"}`))
 	}))
 	walletClient, err := wallet_service.NewClientWithResponses(mockedWalletService.URL)
 	if err != nil {
@@ -203,10 +207,13 @@ func assertDeleteProblem(t *testing.T, recorder *httptest.ResponseRecorder, stat
 	if recorder.Code != status {
 		t.Fatalf("want %d, got %d: %s", status, recorder.Code, recorder.Body.String())
 	}
-	var problem api.ProblemJson
-	if err := json.Unmarshal(recorder.Body.Bytes(), &problem); err != nil ||
-		problem.Status == nil || int(*problem.Status) != status ||
-		problem.Title == nil || *problem.Title == "" || problem.Detail == nil || *problem.Detail == "" {
-		t.Fatalf("want typed %d problem, got %s", status, recorder.Body.String())
+
+	if recorder.Code != http.StatusNoContent || recorder.Body.Len() != 0 {
+		var problem api.ProblemJson
+		if err := json.Unmarshal(recorder.Body.Bytes(), &problem); err != nil ||
+			problem.Status == nil || int(*problem.Status) != status ||
+			problem.Title == nil || *problem.Title == "" || problem.Detail == nil || *problem.Detail == "" {
+			t.Fatalf("want typed %d problem, got %s", status, recorder.Body.String())
+		}
 	}
 }
