@@ -185,7 +185,7 @@ func deleteWalletRouter(t *testing.T, mongo *mongo.Client) *gin.Engine {
 		w.WriteHeader(http.StatusNoContent)
 		w.Write([]byte(`{"value":"fixed"}`))
 	}))
-	walletClient, err := wallet_service.NewClient(mockedWalletService.URL)
+	walletClient, err := wallet_service.NewClientWithResponses(mockedWalletService.URL)
 	if err != nil {
 		t.Fatalf("Unable to initialize wallet client!: %v", err)
 	}

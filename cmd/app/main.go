@@ -39,7 +39,7 @@ func main() {
 		log.Fatalf("Unable to obtain wallet service api key")
 	}
 
-	walletClient, err := wallet_service.NewClient(
+	walletClient, err := wallet_service.NewClientWithResponses(
 		*path,
 		wallet_service.WithHTTPClient(&http.Client{
 			Timeout: 10 * time.Second,

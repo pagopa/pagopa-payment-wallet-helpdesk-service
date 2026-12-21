@@ -22,10 +22,10 @@ type paymentWalletRepository interface {
 
 type PaymentWalletHelpdeskService struct {
 	paymentWalletRepository    paymentWalletRepository
-	paymentWalletServiceClient *wallet.Client
+	paymentWalletServiceClient *wallet.ClientWithResponses
 }
 
-func NewPaymentWalletHelpdeskService(db *mongo.Client, wallet *wallet.Client) *PaymentWalletHelpdeskService {
+func NewPaymentWalletHelpdeskService(db *mongo.Client, wallet *wallet.ClientWithResponses) *PaymentWalletHelpdeskService {
 	return &PaymentWalletHelpdeskService{
 		paymentWalletRepository:    repo.NewPaymentWalletRepository(db),
 		paymentWalletServiceClient: wallet,
