@@ -25,15 +25,14 @@ func NewPaymentWalletRepository(db *mongo.Client) *PaymentWalletRepository {
 	}
 }
 
-func (p *PaymentWalletRepository) ResetDeactivationRetryCount(ctx context.Context, walletID string) (bool, error) {
-	result, err := p.collection.UpdateOne(ctx,
+func (p *PaymentWalletRepository) DeleteWalletByID(ctx context.Context, walletID string) (bool, error) {
+	result, err := p.collection.DeleteOne(ctx,
 		bson.M{"_id": walletID},
-		bson.M{"$set": bson.M{"deactivationRetryCount": 0}},
 	)
 	if err != nil {
-		return false, fmt.Errorf("error resetting wallet deactivation retry count: %w", err)
+		return false, fmt.Errorf("error deleting wallet: %w", err)
 	}
-	return result.MatchedCount > 0, nil
+	return result.DeletedCount > 0, nil
 }
 
 func (p *PaymentWalletRepository) GetWalletByID(ctx context.Context, walletID string) (*WalletDocument, error) {

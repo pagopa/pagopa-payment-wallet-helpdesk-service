@@ -42,7 +42,7 @@ func TestAPIKeyFilterProtectsWalletOperations(t *testing.T) {
 	}{
 		{http.MethodGet, "/helpdesk/users/user/wallets", http.StatusOK},
 		{http.MethodGet, "/helpdesk/wallets/contractId/deactivations/dlq?pageSize=1", http.StatusNotFound},
-		{http.MethodPatch, "/helpdesk/wallets/00000000-0000-4000-8000-000000000001/deactivationRetryCount", http.StatusNoContent},
+		{http.MethodDelete, "/helpdesk/wallets/00000000-0000-4000-8000-000000000099", http.StatusNoContent},
 	} {
 		for _, tc := range []struct {
 			name string
@@ -60,6 +60,7 @@ func TestAPIKeyFilterProtectsWalletOperations(t *testing.T) {
 			{"duplicate headers", []string{"test-primary", "test-invalid"}, http.StatusUnauthorized},
 		} {
 			t.Run(operation.method+operation.path+"/"+tc.name, func(t *testing.T) {
+				t.Logf("Server calls: %d", server.calls)
 				callsBefore := server.calls
 				recorder := httptest.NewRecorder()
 				request := httptest.NewRequest(operation.method, operation.path, nil)
@@ -101,12 +102,12 @@ func TestAPIKeyFilterRunsBeforeSchemaValidation(t *testing.T) {
 	for _, path := range []string{
 		"/helpdesk/users/user/wallets?status=INVALID",
 		"/helpdesk/wallets/contractId/deactivations/dlq?pageSize=0",
-		"/helpdesk/wallets/not-a-uuid/deactivationRetryCount",
+		"/helpdesk/wallets/not-a-uuid",
 	} {
 		for _, key := range []string{"", "test-primary"} {
 			method := http.MethodGet
-			if strings.Contains(path, "deactivationRetryCount") {
-				method = http.MethodPatch
+			if strings.Contains(path, "not-a-uuid") {
+				method = http.MethodDelete
 			}
 			request := httptest.NewRequest(method, path, nil)
 			request.Header.Set("x-api-key", key)
@@ -292,7 +293,7 @@ func (s *authenticatedTestServer) GetWalletContractIdDeactivationDlq(context.Con
 	return api.GetWalletContractIdDeactivationDlq404JSONResponse{}, nil
 }
 
-func (s *authenticatedTestServer) ResetWalletDeactivationRetryCount(context.Context, api.ResetWalletDeactivationRetryCountRequestObject) (api.ResetWalletDeactivationRetryCountResponseObject, error) {
+func (s *authenticatedTestServer) DeleteWallet(context.Context, api.DeleteWalletRequestObject) (api.DeleteWalletResponseObject, error) {
 	s.calls++
-	return api.ResetWalletDeactivationRetryCount204Response{}, nil
+	return api.DeleteWallet204Response{}, nil
 }

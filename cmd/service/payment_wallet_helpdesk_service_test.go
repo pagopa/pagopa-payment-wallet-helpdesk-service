@@ -17,17 +17,14 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 
 	"pagopa.it/pagopa-payment-wallet-helpdesk-service/cmd/app/api"
+	"pagopa.it/pagopa-payment-wallet-helpdesk-service/cmd/app/wallet_service"
 	repo "pagopa.it/pagopa-payment-wallet-helpdesk-service/cmd/repository"
 )
 
 type paymentWalletRepositoryStub struct {
-	reset func(context.Context, string) (bool, error)
-	byID  func(context.Context, string) (*repo.WalletDocument, error)
-	get   func(string, *string, *string, context.Context) ([]repo.WalletModel, error)
-}
-
-func (r paymentWalletRepositoryStub) ResetDeactivationRetryCount(ctx context.Context, id string) (bool, error) {
-	return r.reset(ctx, id)
+	byID   func(context.Context, string) (*repo.WalletDocument, error)
+	get    func(string, *string, *string, context.Context) ([]repo.WalletModel, error)
+	delete func(context.Context, string) (bool, error)
 }
 
 func (r paymentWalletRepositoryStub) GetWalletByID(ctx context.Context, id string) (*repo.WalletDocument, error) {
@@ -38,17 +35,24 @@ func (r paymentWalletRepositoryStub) GetWallets(userID string, status, walletTyp
 	return r.get(userID, status, walletType, ctx)
 }
 
-func TestResetDeactivationRetryCountMapsRepositoryResults(t *testing.T) {
+func (r paymentWalletRepositoryStub) DeleteWalletByID(ctx context.Context, id string) (bool, error) {
+	return r.delete(ctx, id)
+}
+
+func TestDeleteWalletResults(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		found bool
-		err   error
-		want  int
+		name        string
+		found       bool
+		err         error
+		want        int
+		call_delete bool
 	}{
-		{name: "existing wallet", found: true, want: http.StatusNoContent},
-		{name: "missing wallet", want: http.StatusNotFound},
-		{name: "database failure", err: errors.New("secret database details"), want: http.StatusInternalServerError},
-		{name: "error takes precedence over found", found: true, err: errors.New("secret database details"), want: http.StatusInternalServerError},
+		{name: "existing wallet and deactivateable contract", found: true, want: http.StatusNoContent, call_delete: true},
+		{name: "existing wallet and un-deactivateable contract", found: true, want: http.StatusConflict, call_delete: false},
+		{name: "missing wallet", found: false, want: http.StatusNotFound, call_delete: false},
+		{name: "api call failure", err: errors.New("mocked api call failure"), want: http.StatusBadGateway, call_delete: false},
+		{name: "unauthorized", want: http.StatusBadGateway, call_delete: false},
+		{name: "wallet found, delete failed", err: errors.New("secret database details"), found: true, want: http.StatusInternalServerError, call_delete: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var logs bytes.Buffer
@@ -57,28 +61,52 @@ func TestResetDeactivationRetryCountMapsRepositoryResults(t *testing.T) {
 			t.Cleanup(func() { log.SetOutput(originalOutput) })
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
+			const userID = "00000010-0000-4000-800d-000000000001"
 			const walletID = "00000000-0000-4000-8000-000000000001"
-			calls := 0
-			s := &PaymentWalletHelpdeskService{paymentWalletRepository: paymentWalletRepositoryStub{
-				reset: func(gotCtx context.Context, gotID string) (bool, error) {
-					calls++
-					if gotCtx != ctx || gotID != walletID {
-						t.Fatalf("wrong reset arguments: ctx=%v, walletID=%q", gotCtx, gotID)
-					}
-					return tc.found, tc.err
+			mockedWalletService := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch tc.name {
+				default:
+					w.WriteHeader(http.StatusNoContent)
+				case "existing wallet and un-deactivateable contract":
+					w.WriteHeader(http.StatusConflict)
+				case "missing wallet":
+					w.WriteHeader(http.StatusNotFound)
+				case "api call failure":
+					w.WriteHeader(http.StatusInternalServerError)
+				case "unauthorized":
+					w.WriteHeader(http.StatusUnauthorized)
+				}
+			}))
+			defer mockedWalletService.Close()
+
+			walletClient, err := wallet_service.NewClientWithResponses(mockedWalletService.URL)
+			if err != nil {
+				t.Fatalf("Unable to initialize wallet client")
+			}
+			called := false
+			s := &PaymentWalletHelpdeskService{
+				paymentWalletRepository: paymentWalletRepositoryStub{
+					delete: func(gotCtx context.Context, gotID string) (bool, error) {
+						called = true
+						if gotCtx != ctx || gotID != walletID {
+							t.Fatalf("wrong reset arguments: ctx=%v, walletID=%q", gotCtx, gotID)
+						}
+						return tc.found, tc.err
+					},
 				},
-			}}
-			response, err := s.ResetDeactivationRetryCount(ctx, api.ResetWalletDeactivationRetryCountRequestObject{
+				paymentWalletServiceClient: walletClient,
+			}
+			response, err := s.DeleteWallet(ctx, api.DeleteWalletRequestObject{
 				WalletId: uuid.MustParse(walletID),
 			})
 			if err != nil {
 				t.Fatalf("expected typed response, got error: %v", err)
 			}
-			if calls != 1 {
-				t.Fatalf("reset calls = %d, want 1", calls)
+			if called != tc.call_delete {
+				t.Fatalf("delete repository call = %t, want = %t: %v", called, tc.call_delete, err)
 			}
 			recorder := httptest.NewRecorder()
-			if err := response.VisitResetWalletDeactivationRetryCountResponse(recorder); err != nil {
+			if err := response.VisitDeleteWalletResponse(recorder); err != nil {
 				t.Fatal(err)
 			}
 			if recorder.Code != tc.want {
@@ -88,13 +116,7 @@ func TestResetDeactivationRetryCountMapsRepositoryResults(t *testing.T) {
 				if recorder.Body.Len() != 0 {
 					t.Fatalf("expected empty response, got %s", recorder.Body.String())
 				}
-				if !strings.Contains(logs.String(), walletID) || !strings.Contains(logs.String(), "Reset completed") {
-					t.Fatalf("missing successful reset log with wallet ID: %q", logs.String())
-				}
 				return
-			}
-			if strings.Contains(logs.String(), "Reset completed") {
-				t.Fatalf("failed reset logged as successful: %s", logs.String())
 			}
 			var problem api.ProblemJson
 			if err := json.Unmarshal(recorder.Body.Bytes(), &problem); err != nil ||
@@ -102,11 +124,8 @@ func TestResetDeactivationRetryCountMapsRepositoryResults(t *testing.T) {
 				problem.Title == nil || *problem.Title == "" || problem.Detail == nil || *problem.Detail == "" {
 				t.Fatalf("expected typed %d problem, got %s", tc.want, recorder.Body.String())
 			}
-			if strings.Contains(recorder.Body.String(), "secret database details") {
+			if tc.err != nil && strings.Contains(recorder.Body.String(), tc.err.Error()) {
 				t.Fatalf("internal details leaked: %s", recorder.Body.String())
-			}
-			if tc.err != nil && !strings.Contains(logs.String(), tc.err.Error()) {
-				t.Fatalf("database error was not logged: %s", logs.String())
 			}
 		})
 	}
