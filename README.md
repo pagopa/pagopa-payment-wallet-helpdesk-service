@@ -321,7 +321,7 @@ The endpoint takes no request body. `walletId` must be a canonical lowercase UUI
 It first calls `wallet-service` to deactivate the wallet contract.
 Only when the response is successful, it physically deletes the wallet document.
 
-Success returns an empty HTTP 204 response, including when the contract was already deactivated. An invalid wallet ID returns 400, a missing wallet will return 204 just as `wallet-service` does,
+Success returns an empty HTTP 204 response, including when the contract was already deactivated. An invalid wallet ID returns 400, a missing wallet will return 404 just as `wallet-service` does,
 and database errors return a logged 500 without exposing internal details.
 Errors use `ProblemJson`. As with other wallet endpoints, the API key middleware
 authenticates requests, with APIM enforcing additional access policies.
