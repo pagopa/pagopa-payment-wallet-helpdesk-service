@@ -843,6 +843,34 @@ func (response DeleteWallet401JSONResponse) VisitDeleteWalletResponse(w http.Res
 	return err
 }
 
+type DeleteWallet404JSONResponse ProblemJson
+
+func (response DeleteWallet404JSONResponse) VisitDeleteWalletResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteWallet409JSONResponse ProblemJson
+
+func (response DeleteWallet409JSONResponse) VisitDeleteWalletResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteWallet500JSONResponse ProblemJson
 
 func (response DeleteWallet500JSONResponse) VisitDeleteWalletResponse(w http.ResponseWriter) error {
@@ -853,6 +881,20 @@ func (response DeleteWallet500JSONResponse) VisitDeleteWalletResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteWallet502JSONResponse ProblemJson
+
+func (response DeleteWallet502JSONResponse) VisitDeleteWalletResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
 	_, err := buf.WriteTo(w)
 	return err
 }

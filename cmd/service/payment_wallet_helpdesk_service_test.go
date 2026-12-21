@@ -46,9 +46,11 @@ func TestDeleteWalletResults(t *testing.T) {
 		err   error
 		want  int
 	}{
-		{name: "existing wallet", found: true, want: http.StatusNoContent},
-		{name: "missing wallet", found: false, want: http.StatusNoContent},
-		{name: "api call failure", err: errors.New("mocked unreachable service"), want: http.StatusInternalServerError},
+		{name: "existing wallet and deactivateable contract", found: true, want: http.StatusNoContent},
+		{name: "existing wallet and un-deactivateable contract", found: true, want: http.StatusConflict},
+		{name: "missing wallet", found: false, want: http.StatusNotFound},
+		{name: "api call failure", err: errors.New("mocked api call failure"), want: http.StatusBadGateway},
+		{name: "unauthorized", want: http.StatusBadGateway},
 		{name: "wallet found, delete failed", err: errors.New("secret database details"), found: true, want: http.StatusInternalServerError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -62,10 +64,16 @@ func TestDeleteWalletResults(t *testing.T) {
 			const walletID = "00000000-0000-4000-8000-000000000001"
 			mockedWalletService := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch tc.name {
-				case "api call failure":
-					w.WriteHeader(http.StatusInternalServerError)
 				default:
 					w.WriteHeader(http.StatusNoContent)
+				case "existing wallet and un-deactivateable contract":
+					w.WriteHeader(http.StatusConflict)
+				case "missing wallet":
+					w.WriteHeader(http.StatusNotFound)
+				case "api call failure":
+					w.WriteHeader(http.StatusInternalServerError)
+				case "unauthorized":
+					w.WriteHeader(http.StatusUnauthorized)
 				}
 			}))
 			defer mockedWalletService.Close()
@@ -112,7 +120,7 @@ func TestDeleteWalletResults(t *testing.T) {
 				problem.Title == nil || *problem.Title == "" || problem.Detail == nil || *problem.Detail == "" {
 				t.Fatalf("expected typed %d problem, got %s", tc.want, recorder.Body.String())
 			}
-			if strings.Contains(recorder.Body.String(), tc.err.Error()) {
+			if tc.err != nil && strings.Contains(recorder.Body.String(), tc.err.Error()) {
 				t.Fatalf("internal details leaked: %s", recorder.Body.String())
 			}
 		})
