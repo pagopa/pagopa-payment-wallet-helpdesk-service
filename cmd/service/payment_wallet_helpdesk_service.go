@@ -33,19 +33,19 @@ func NewPaymentWalletHelpdeskService(db *mongo.Client, wallet *wallet.ClientWith
 }
 
 func (p *PaymentWalletHelpdeskService) DeleteWallet(ctx context.Context, request api.DeleteWalletRequestObject) (api.DeleteWalletResponseObject, error) {
-	r, err := p.paymentWalletServiceClient.DeactivateContractByWalletId(ctx, request.WalletId)
+	r, err := p.paymentWalletServiceClient.DeactivateContractByWalletIdWithResponse(ctx, request.WalletId)
 
 	switch {
 	case err != nil:
 		log.Printf("Error deactivating wallet contract: %v", err)
 		return api.DeleteWallet500JSONResponse(p.buildProblemJSON(http.StatusInternalServerError, "Error deactivating wallet contract", "Unable to deactivate wallet contract")), nil
-	case r.StatusCode == http.StatusNotFound:
+	case r.StatusCode() == http.StatusNotFound:
 		log.Printf("Error deactivating wallet contract because the wallet is missing")
 		return api.DeleteWallet404JSONResponse(p.buildProblemJSON(http.StatusNotFound, "Error deactivating wallet contract", "Wallet not found")), nil
-	case r.StatusCode == http.StatusConflict:
+	case r.StatusCode() == http.StatusConflict:
 		log.Printf("Error deactivating wallet contract because it is VALIDATED")
 		return api.DeleteWallet409JSONResponse(p.buildProblemJSON(http.StatusConflict, "Error deactivating wallet contract", "Wallet is VALIDATED")), nil
-	case r.StatusCode != http.StatusNoContent:
+	case r.StatusCode() != http.StatusNoContent:
 		log.Printf("Error deactivating wallet contract")
 		return api.DeleteWallet502JSONResponse(p.buildProblemJSON(http.StatusBadGateway, "Error deactivating wallet contract", "Error received as response to wallet contract deactivation")), nil
 	}
