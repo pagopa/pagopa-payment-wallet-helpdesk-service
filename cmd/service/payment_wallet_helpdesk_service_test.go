@@ -41,17 +41,18 @@ func (r paymentWalletRepositoryStub) DeleteWalletByID(ctx context.Context, id st
 
 func TestDeleteWalletResults(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		found bool
-		err   error
-		want  int
+		name        string
+		found       bool
+		err         error
+		want        int
+		call_delete bool
 	}{
-		{name: "existing wallet and deactivateable contract", found: true, want: http.StatusNoContent},
-		{name: "existing wallet and un-deactivateable contract", found: true, want: http.StatusConflict},
-		{name: "missing wallet", found: false, want: http.StatusNotFound},
-		{name: "api call failure", err: errors.New("mocked api call failure"), want: http.StatusBadGateway},
-		{name: "unauthorized", want: http.StatusBadGateway},
-		{name: "wallet found, delete failed", err: errors.New("secret database details"), found: true, want: http.StatusInternalServerError},
+		{name: "existing wallet and deactivateable contract", found: true, want: http.StatusNoContent, call_delete: true},
+		{name: "existing wallet and un-deactivateable contract", found: true, want: http.StatusConflict, call_delete: false},
+		{name: "missing wallet", found: false, want: http.StatusNotFound, call_delete: false},
+		{name: "api call failure", err: errors.New("mocked api call failure"), want: http.StatusBadGateway, call_delete: false},
+		{name: "unauthorized", want: http.StatusBadGateway, call_delete: false},
+		{name: "wallet found, delete failed", err: errors.New("secret database details"), found: true, want: http.StatusInternalServerError, call_delete: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var logs bytes.Buffer
@@ -78,15 +79,15 @@ func TestDeleteWalletResults(t *testing.T) {
 			}))
 			defer mockedWalletService.Close()
 
-			walletClient, err := wallet_service.NewClient(mockedWalletService.URL)
+			walletClient, err := wallet_service.NewClientWithResponses(mockedWalletService.URL)
 			if err != nil {
 				t.Fatalf("Unable to initialize wallet client")
 			}
-			calls := 0
+			called := false
 			s := &PaymentWalletHelpdeskService{
 				paymentWalletRepository: paymentWalletRepositoryStub{
 					delete: func(gotCtx context.Context, gotID string) (bool, error) {
-						calls++
+						called = true
 						if gotCtx != ctx || gotID != walletID {
 							t.Fatalf("wrong reset arguments: ctx=%v, walletID=%q", gotCtx, gotID)
 						}
@@ -100,6 +101,9 @@ func TestDeleteWalletResults(t *testing.T) {
 			})
 			if err != nil {
 				t.Fatalf("expected typed response, got error: %v", err)
+			}
+			if called != tc.call_delete {
+				t.Fatalf("delete repository call = %t, want = %t: %v", called, tc.call_delete, err)
 			}
 			recorder := httptest.NewRecorder()
 			if err := response.VisitDeleteWalletResponse(recorder); err != nil {
