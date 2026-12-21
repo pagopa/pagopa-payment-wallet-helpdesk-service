@@ -46,7 +46,7 @@ func (p *PaymentWalletHelpdeskService) DeleteWallet(ctx context.Context, request
 		log.Printf("Error deactivating wallet contract because it is VALIDATED")
 		return api.DeleteWallet409JSONResponse(p.buildProblemJSON(http.StatusConflict, "Error deactivating wallet contract", "Wallet is VALIDATED")), nil
 	case r.StatusCode() != http.StatusNoContent:
-		log.Printf("Error deactivating wallet contract")
+		log.Printf("Error deactivating wallet contract: %v", r.GetBody())
 		return api.DeleteWallet502JSONResponse(p.buildProblemJSON(http.StatusBadGateway, "Error deactivating wallet contract", "Error received as response to wallet contract deactivation")), nil
 	}
 

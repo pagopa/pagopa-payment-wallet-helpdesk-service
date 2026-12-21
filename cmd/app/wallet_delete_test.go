@@ -97,9 +97,9 @@ func TestDeleteWalletHTTPIntegration(t *testing.T) {
 		status string
 		count  interface{}
 	}{
-		{uuid.NewString(), "Unauthorized", "ERROR", int32(0)},
-		{uuid.NewString(), "Not found", "ERROR", int32(1)},
-		{uuid.NewString(), "To be deleted", "ERROR", int32(1)},
+		{"00000000-0000-0000-0000-000000000001", "Unauthorized", "ERROR", int32(0)},
+		{"00000000-0000-0000-0000-000000000002", "Not found", "ERROR", int32(1)},
+		{"00000000-0000-0000-0000-000000000003", "To be deleted", "ERROR", int32(1)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			document := bson.M{
@@ -126,7 +126,6 @@ func TestDeleteWalletHTTPIntegration(t *testing.T) {
 				}
 			case "Not found":
 				req := authenticatedRequest(http.MethodDelete, "/helpdesk/wallets/"+tc.id)
-				req.Header.Add("x-status-return", "404")
 
 				router.ServeHTTP(recorder, req)
 				assertDeleteProblem(t, recorder, http.StatusNotFound)
@@ -173,7 +172,7 @@ func deleteWalletRouter(t *testing.T, mongo *mongo.Client) *gin.Engine {
 	t.Helper()
 	setTestAPIKeys(t)
 	mockedWalletService := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		regex := "/wallets/[^/]+/contract$"
+		regex := "/wallets/[^/]+/contract"
 		match, err := regexp.MatchString(regex, r.URL.Path)
 		if err != nil {
 			t.Errorf("Unable to compile regexp")
@@ -181,15 +180,18 @@ func deleteWalletRouter(t *testing.T, mongo *mongo.Client) *gin.Engine {
 		if !match {
 			t.Errorf("Expected to request '%s', got: %s", regex, r.URL.Path)
 		}
-		switch r.Header.Get("x-status-return") {
-		case "204":
-			w.WriteHeader(http.StatusNoContent)
-		case "404":
+
+		if strings.Contains(r.URL.Path, "00000000-0000-0000-0000-000000000002") {
 			w.WriteHeader(http.StatusNotFound)
 			w.Write([]byte(`{"title":"Wallet not found","status":404,"detail":"Error deactivating wallet contract"}`))
+		} else {
+			w.WriteHeader(http.StatusNoContent)
 		}
 	}))
-	walletClient, err := wallet_service.NewClientWithResponses(mockedWalletService.URL)
+	walletClient, err := wallet_service.NewClientWithResponses(
+		mockedWalletService.URL,
+		wallet_service.WithHTTPClient(mockedWalletService.Client()),
+	)
 	if err != nil {
 		t.Fatalf("Unable to initialize wallet client!: %v", err)
 	}
@@ -205,10 +207,11 @@ func deleteWalletRouter(t *testing.T, mongo *mongo.Client) *gin.Engine {
 func assertDeleteProblem(t *testing.T, recorder *httptest.ResponseRecorder, status int) {
 	t.Helper()
 	if recorder.Code != status {
-		t.Fatalf("want %d, got %d: %s", status, recorder.Code, recorder.Body.String())
+		t.Fatalf("want %d, got %d: %s (headers: %v)", status, recorder.Code, recorder.Body.String(), recorder.Header())
 	}
 
 	if recorder.Code != http.StatusNoContent || recorder.Body.Len() != 0 {
+		t.Logf("Body is %v", recorder.Body)
 		var problem api.ProblemJson
 		if err := json.Unmarshal(recorder.Body.Bytes(), &problem); err != nil ||
 			problem.Status == nil || int(*problem.Status) != status ||
