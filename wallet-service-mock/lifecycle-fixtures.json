@@ -17,6 +17,7 @@
   "validatedWallet": {
     "id": "73c00000-0000-4000-8000-000000000007",
     "wallet": { "status": "VALIDATED", "creationDate": "1960-01-01T00:00:00Z" },
+    "mockStatus": 409,
     "expected": { "ttl": null, "deactivationRequested": false, "dlq": false }
   },
   "newerThanCutoff": {
